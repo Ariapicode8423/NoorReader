@@ -210,6 +210,35 @@
       border-radius: 10px;
     }
 
+    .paged-viewport {
+      overflow: hidden;
+      width: 100%;
+      height: calc(100vh - 8.5rem);
+      position: relative;
+      touch-action: pan-y;
+    }
+
+    .reader-prose.is-paged {
+      height: 100%;
+      max-width: none !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      margin: 0 !important;
+      column-gap: 48px;
+      column-fill: auto;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      box-sizing: border-box;
+    }
+
+    .paged-tap-zone {
+      position: fixed;
+      top: 3.5rem;
+      bottom: 3.2rem;
+      width: 24%;
+      z-index: 15;
+      cursor: pointer;
+    }
+
     .pdf-wrap canvas {
       max-width: 100%;
       height: auto !important;
@@ -518,8 +547,12 @@
     </header>
 
     <!-- Reader Stage -->
-    <main class="flex-1 py-8 sm:py-12 pb-24">
-      <article id="reader-prose" class="reader-prose" dir="rtl"></article>
+    <main id="reader-main" class="flex-1 py-8 sm:py-12 pb-24">
+      <div id="reader-viewport">
+        <article id="reader-prose" class="reader-prose" dir="rtl"></article>
+      </div>
+      <div id="tap-prev" class="hidden paged-tap-zone start-0" title="صفحه قبل"></div>
+      <div id="tap-next" class="hidden paged-tap-zone end-0" title="صفحه بعد"></div>
     </main>
 
     <!-- Minimal Reader Footer (Jibibook-style progress & time left) -->
@@ -608,6 +641,15 @@
     <!-- Divider: چیدمان متن -->
     <div class="pt-2 border-t space-y-3.5" style="border-color: var(--border)">
       <p class="text-xs font-bold">چیدمان متن</p>
+
+      <!-- Reading Mode (Scroll / Paged) -->
+      <div class="space-y-1.5">
+        <span class="text-xs muted block">حالت خواندن</span>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <button data-rmode="scroll" class="rmode-btn soft border rounded-xl py-1.5 font-medium">اسکرول</button>
+          <button data-rmode="paged" class="rmode-btn soft border rounded-xl py-1.5 font-medium">ورق زدن</button>
+        </div>
+      </div>
 
       <!-- Writing Direction -->
       <div class="grid grid-cols-3 gap-1.5 text-xs">
@@ -812,25 +854,26 @@
         if (cleanTitle.length < 2) return null;
         const cleanAuthor = String(author || '').replace(/^(فایل متنی|Markdown|HTML|PDF|Word|OpenDocument|RTF|EPUB|FB2|کمیک CBZ)$/i, '').trim();
 
-        // 1. Try Google Books API (great for Persian, Arabic & Latin)
+        const queryText = cleanAuthor ? `${cleanTitle} ${cleanAuthor}` : cleanTitle;
+
+        // 1. Try Google Books API (plain query works far better for Persian/Arabic than intitle:)
         try {
-          const q = cleanAuthor ? `intitle:${cleanTitle}+inauthor:${cleanAuthor}` : `intitle:${cleanTitle}`;
-          const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=3`);
+          const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(queryText)}&maxResults=5`);
           if (res.ok) {
             const data = await res.json();
             const items = Array.isArray(data?.items) ? data.items : [];
             for (const item of items) {
-              const rawThumb = item?.volumeInfo?.imageLinks?.thumbnail || item?.volumeInfo?.imageLinks?.smallThumbnail || '';
-              const httpsThumb = rawThumb.replace(/^http:\/\//i, 'https://');
+              const links = item?.volumeInfo?.imageLinks || {};
+              const rawThumb = links.thumbnail || links.smallThumbnail || '';
+              const httpsThumb = rawThumb.replace(/^http:\/\//i, 'https://').replace(/&edge=curl/gi, '');
               if (isSafeCoverUrl(httpsThumb) && !skipUrls.includes(httpsThumb)) return httpsThumb;
             }
           }
         } catch {}
 
-        // 2. Fallback: Open Library Search API
+        // 2. Fallback: Open Library Search API (general query)
         try {
-          const params = new URLSearchParams({ title: cleanTitle, limit: '3' });
-          if (cleanAuthor) params.set('author', cleanAuthor);
+          const params = new URLSearchParams({ q: queryText, limit: '5' });
           const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`);
           if (res.ok) {
             const data = await res.json();
@@ -871,7 +914,8 @@
         marginX: 36,
         textAlign: 'justify',
         direction: 'rtl',
-        autoFetchCovers: true
+        autoFetchCovers: true,
+        readingMode: 'scroll'
       };
 
       const state = {
@@ -885,6 +929,8 @@
         activeNav: 'library',
         activeBookId: null,
         activeChapter: 0,
+        currentPage: 0,
+        totalPages: 1,
         pendingQuote: '',
         readingTimer: null,
         lastActiveTs: Date.now()
@@ -911,7 +957,7 @@
       }
       function persistBooks() {
         // Persist text/html books only (PDF/CBZ binary blobs stay in memory for the session)
-        const serializable = state.books.filter(b => b.serializable !== false).map(({ _triedCovers, ...rest }) => rest);
+        const serializable = state.books.filter(b => b.serializable !== false).map(({ _triedCovers, _coverAttempted, ...rest }) => rest);
         save(K_BOOKS, serializable);
       }
 
@@ -969,6 +1015,12 @@
           b.classList.toggle('btn-primary', active);
           b.classList.toggle('soft', !active);
         });
+        document.querySelectorAll('.rmode-btn').forEach(b => {
+          const active = b.dataset.rmode === p.readingMode;
+          b.classList.toggle('btn-primary', active);
+          b.classList.toggle('soft', !active);
+        });
+        if (state.activeBookId) applyReadingModeLayout();
 
         save(K_PREFS, state.prefs);
       }
@@ -1092,6 +1144,21 @@
           grid.appendChild(card);
         });
         if (window.lucide) lucide.createIcons();
+        // Auto-fetch missing covers for books already in the library (once per session)
+        if (state.prefs.autoFetchCovers) {
+          filtered.forEach(book => {
+            if (!book.coverUrl && !book._coverAttempted) {
+              book._coverAttempted = true;
+              fetchBookCover(book.title, book.author, book._triedCovers || []).then(url => {
+                if (url) {
+                  book.coverUrl = url;
+                  persistBooks();
+                  renderLibrary();
+                }
+              });
+            }
+          });
+        }
       }
 
       // ==================== RENDER NOTES (GLOBAL) ====================
@@ -1204,17 +1271,90 @@
         $('btn-prev-ch').disabled = state.activeChapter <= 0;
         $('btn-next-ch').disabled = state.activeChapter >= book.chapters.length - 1;
 
+        state.currentPage = 0;
         window.scrollTo({ top: 0, behavior: 'instant' });
-        updateReaderProgress();
+        requestAnimationFrame(() => applyReadingModeLayout());
         renderTocSheets();
+      }
+
+      function applyReadingModeLayout() {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        const vp = $('reader-viewport');
+        const prose = $('reader-prose');
+        const main = $('reader-main');
+        const isPaged = state.prefs.readingMode === 'paged' && book && book.renderType !== 'pdf' && book.renderType !== 'cbz';
+
+        $('tap-prev').classList.toggle('hidden', !isPaged);
+        $('tap-next').classList.toggle('hidden', !isPaged);
+
+        if (isPaged) {
+          main.className = 'flex-1 pt-4 pb-16';
+          vp.className = 'paged-viewport';
+          prose.classList.add('is-paged');
+          const margin = Math.min(state.prefs.marginX, Math.max(16, Math.floor(window.innerWidth * 0.12)));
+          const pageW = Math.max(240, window.innerWidth - margin * 2);
+          prose.style.width = pageW + 'px';
+          prose.style.columnWidth = pageW + 'px';
+          prose.style.columnGap = '48px';
+          prose.style.marginLeft = margin + 'px';
+          prose.style.marginRight = margin + 'px';
+
+          const step = pageW + 48;
+          const totalW = prose.scrollWidth;
+          state.totalPages = Math.max(1, Math.round((totalW + 48) / step));
+          if (state.currentPage >= state.totalPages) state.currentPage = state.totalPages - 1;
+          if (state.currentPage < 0) state.currentPage = 0;
+
+          const dir = prose.getAttribute('dir') === 'ltr' ? -1 : 1;
+          prose.style.transform = `translateX(${dir * state.currentPage * step}px)`;
+        } else {
+          main.className = 'flex-1 py-8 sm:py-12 pb-24';
+          vp.className = '';
+          prose.classList.remove('is-paged');
+          prose.style.width = '';
+          prose.style.columnWidth = '';
+          prose.style.columnGap = '';
+          prose.style.marginLeft = '';
+          prose.style.marginRight = '';
+          prose.style.transform = '';
+          state.currentPage = 0;
+          state.totalPages = 1;
+        }
+        updateReaderProgress();
+      }
+
+      function stepReading(delta) {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book) return;
+        const isPaged = state.prefs.readingMode === 'paged' && book.renderType !== 'pdf' && book.renderType !== 'cbz';
+        if (isPaged) {
+          const target = state.currentPage + delta;
+          if (target >= 0 && target < state.totalPages) {
+            state.currentPage = target;
+            applyReadingModeLayout();
+            return;
+          }
+        }
+        const nextCh = state.activeChapter + delta;
+        if (nextCh >= 0 && nextCh < book.chapters.length) {
+          state.activeChapter = nextCh;
+          state.currentPage = 0;
+          renderChapter();
+        }
       }
 
       function updateReaderProgress() {
         const book = state.books.find(b => b.id === state.activeBookId);
         if (!book) return;
-        const st = window.scrollY || document.documentElement.scrollTop;
-        const dh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        const frac = Math.min(1, Math.max(0, st / dh));
+        const isPaged = state.prefs.readingMode === 'paged' && book.renderType !== 'pdf' && book.renderType !== 'cbz';
+        let frac = 0;
+        if (isPaged) {
+          frac = state.totalPages > 1 ? state.currentPage / (state.totalPages - 1) : 1;
+        } else {
+          const st = window.scrollY || document.documentElement.scrollTop;
+          const dh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          frac = Math.min(1, Math.max(0, st / dh));
+        }
         const total = Math.max(1, book.chapters.length);
         const pct = Math.round(((state.activeChapter + frac) / total) * 100);
 
@@ -1227,7 +1367,9 @@
         if (words > 20) {
           const leftWords = Math.round(words * (1 - frac));
           const mins = Math.max(1, Math.ceil(leftWords / 200));
-          $('reader-time-left').textContent = `${toFa(mins)} دقیقه تا پایان فصل`;
+          $('reader-time-left').textContent = isPaged
+            ? `صفحه ${toFa(state.currentPage + 1)} از ${toFa(state.totalPages)} · ${toFa(mins)} دقیقه`
+            : `${toFa(mins)} دقیقه تا پایان فصل`;
         } else {
           $('reader-time-left').textContent = book.format;
         }
@@ -1500,10 +1642,35 @@
       $('btn-open-toc').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-toc').classList.remove('hidden'); renderTocSheets(); });
       $('btn-reader-bookmark').addEventListener('click', () => addNoteItem('bookmark'));
 
-      $('btn-prev-ch').addEventListener('click', () => { if (state.activeChapter > 0) { state.activeChapter--; renderChapter(); } });
-      $('btn-next-ch').addEventListener('click', () => {
-        const b = state.books.find(x => x.id === state.activeBookId);
-        if (b && state.activeChapter < b.chapters.length - 1) { state.activeChapter++; renderChapter(); }
+      $('btn-prev-ch').addEventListener('click', () => stepReading(-1));
+      $('btn-next-ch').addEventListener('click', () => stepReading(1));
+      $('tap-prev').addEventListener('click', () => stepReading(-1));
+      $('tap-next').addEventListener('click', () => stepReading(1));
+
+      window.addEventListener('keydown', (e) => {
+        if (!state.activeBookId || state.prefs.readingMode !== 'paged') return;
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return;
+        const isRtl = $('reader-prose').getAttribute('dir') !== 'ltr';
+        if (e.key === 'ArrowLeft') stepReading(isRtl ? 1 : -1);
+        if (e.key === 'ArrowRight') stepReading(isRtl ? -1 : 1);
+      });
+
+      let touchStartX = 0;
+      $('reader-viewport').addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].clientX;
+      }, { passive: true });
+      $('reader-viewport').addEventListener('touchend', (e) => {
+        if (state.prefs.readingMode !== 'paged') return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) < 40) return;
+        const isRtl = $('reader-prose').getAttribute('dir') !== 'ltr';
+        if (dx > 0) stepReading(isRtl ? 1 : -1);
+        else stepReading(isRtl ? -1 : 1);
+      }, { passive: true });
+
+      window.addEventListener('resize', () => {
+        if (state.activeBookId && state.prefs.readingMode === 'paged') applyReadingModeLayout();
       });
 
       window.addEventListener('scroll', () => {
@@ -1605,6 +1772,7 @@
       $('rng-margin').addEventListener('input', e => { state.prefs.marginX = Number(e.target.value); applyPrefs(); });
       $('rng-lh').addEventListener('input', e => { state.prefs.lineHeight = Number(e.target.value); applyPrefs(); });
 
+      document.querySelectorAll('.rmode-btn').forEach(b => b.addEventListener('click', () => { state.prefs.readingMode = b.dataset.rmode; state.currentPage = 0; applyPrefs(); }));
       document.querySelectorAll('.dir-btn').forEach(b => b.addEventListener('click', () => { state.prefs.direction = b.dataset.dir; applyPrefs(); }));
       document.querySelectorAll('.align-btn').forEach(b => b.addEventListener('click', () => { state.prefs.textAlign = b.dataset.align; applyPrefs(); }));
 
