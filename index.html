@@ -1212,6 +1212,49 @@
 
       const $ = (id) => document.getElementById(id);
 
+      // ==================== HARDWARE / GESTURE BACK BUTTON SUPPORT ====================
+      function pushBackState(tag) {
+        try {
+          if (!history.state || history.state.view !== tag) {
+            history.pushState({ view: tag }, '');
+          }
+        } catch {}
+      }
+
+      window.addEventListener('popstate', () => {
+        // 1. Close topmost open modal (minimize OCR / Translate if running)
+        if (!$('modal-note').classList.contains('hidden')) {
+          $('modal-note').classList.add('hidden');
+          return;
+        }
+        if (!$('modal-edit-book').classList.contains('hidden')) {
+          closeEditBookModal();
+          return;
+        }
+        if (!$('modal-ocr').classList.contains('hidden')) {
+          closeOcrModal();
+          return;
+        }
+        if (!$('modal-translate').classList.contains('hidden')) {
+          closeTrModal();
+          return;
+        }
+        // 2. Close open reader sheets (text settings / TOC)
+        if (!$('sheet-text-settings').classList.contains('hidden') || !$('sheet-toc').classList.contains('hidden')) {
+          closeSheets();
+          return;
+        }
+        // 3. Exit reader back to library
+        if (state.activeBookId) {
+          closeReader(true);
+          return;
+        }
+        // 4. Return from secondary tabs back to library
+        if (state.activeNav !== 'library') {
+          setNav('library', true);
+        }
+      });
+
       function toast(msg) {
         const el = document.createElement('div');
         el.className = 'toast-anim btn-primary px-4 py-2 rounded-full text-xs font-medium shadow-lg whitespace-nowrap';
@@ -1300,7 +1343,7 @@
       }
 
       // ==================== NAVIGATION ====================
-      function setNav(tab) {
+      function setNav(tab, fromPop = false) {
         state.activeNav = tab;
         ['library', 'highlights', 'stats', 'settings'].forEach(t => {
           $(`view-${t}`).classList.toggle('hidden', t !== tab);
@@ -1318,6 +1361,7 @@
         if (tab === 'library') renderLibrary();
         if (tab === 'highlights') renderAllNotes();
         if (tab === 'stats') renderStats();
+        if (!fromPop && tab !== 'library') pushBackState('tab-' + tab);
       }
 
       // ==================== RENDER LIBRARY ====================
@@ -1419,6 +1463,7 @@
               $('edit-book-title').value = book.title || '';
               $('edit-book-author').value = book.author || '';
               $('modal-edit-book').classList.remove('hidden');
+              pushBackState('modal-edit');
               if (window.lucide) lucide.createIcons();
               return;
             }
@@ -1524,11 +1569,12 @@
         $('app-shell').classList.add('hidden');
         $('reader-shell').classList.remove('hidden');
         $('reader-title').textContent = book.title;
+        pushBackState('reader');
         renderChapter();
         startReadingTimer();
       }
 
-      function closeReader() {
+      function closeReader(fromPop = false) {
         stopReadingTimer();
         revokeObjectUrls();
         state.activeBookId = null;
@@ -1537,6 +1583,9 @@
         $('reader-shell').classList.add('hidden');
         $('app-shell').classList.remove('hidden');
         renderLibrary();
+        if (!fromPop && history.state && history.state.view === 'reader') {
+          try { history.back(); } catch {}
+        }
       }
 
       async function renderChapter() {
@@ -2046,6 +2095,7 @@
           $('ocr-progress-pct').textContent = '۰٪';
         }
         $('modal-ocr').classList.remove('hidden');
+        pushBackState('modal-ocr');
         if (window.lucide) lucide.createIcons();
       }
 
@@ -2261,6 +2311,7 @@
           $('tr-key-hint').classList.toggle('hidden', $('tr-engine').value !== 'gemini');
         }
         $('modal-translate').classList.remove('hidden');
+        pushBackState('modal-translate');
         if (window.lucide) lucide.createIcons();
       }
 
@@ -2461,9 +2512,9 @@
       dz.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
 
       // Reader Controls
-      $('btn-reader-back').addEventListener('click', closeReader);
-      $('btn-open-text-settings').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-text-settings').classList.remove('hidden'); });
-      $('btn-open-toc').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-toc').classList.remove('hidden'); renderTocSheets(); });
+      $('btn-reader-back').addEventListener('click', () => closeReader(false));
+      $('btn-open-text-settings').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-text-settings').classList.remove('hidden'); pushBackState('sheet-settings'); });
+      $('btn-open-toc').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-toc').classList.remove('hidden'); renderTocSheets(); pushBackState('sheet-toc'); });
       $('btn-reader-bookmark').addEventListener('click', () => addNoteItem('bookmark'));
       $('btn-run-ocr').addEventListener('click', openOcrModal);
       $('btn-close-ocr').addEventListener('click', closeOcrModal);
@@ -2614,6 +2665,7 @@
         $('modal-note-quote').textContent = state.pendingQuote;
         $('modal-note-text').value = '';
         $('modal-note').classList.remove('hidden');
+        pushBackState('modal-note');
       });
       $('sel-copy').addEventListener('click', () => {
         const txt = state.pendingQuote;
@@ -2787,7 +2839,8 @@
       // Init
       restoreLocalBooks();
       applyPrefs();
-      setNav('library');
+      try { history.replaceState({ view: 'library' }, ''); } catch {}
+      setNav('library', true);
       document.querySelector('[data-ttab="chapters"]').classList.add('btn-primary');
       if (window.lucide) lucide.createIcons();
       if ('serviceWorker' in navigator) {
