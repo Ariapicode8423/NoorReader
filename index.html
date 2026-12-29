@@ -815,12 +815,23 @@
           <div id="ocr-progress-bar" class="h-full btn-primary transition-all duration-150" style="width: 0%"></div>
         </div>
         <div class="flex items-center justify-between gap-2">
-          <button id="btn-stop-ocr" class="soft border px-3 py-1.5 rounded-full text-[11px] font-semibold hover:opacity-80 transition">توقف و ذخیره تا همین‌جا</button>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-minimize-ocr" class="btn-primary px-3 py-1.5 rounded-full text-[11px] font-semibold hover:opacity-90 transition">اجرا در پس‌زمینه</button>
+            <button id="btn-stop-ocr" class="soft border px-3 py-1.5 rounded-full text-[11px] font-semibold hover:opacity-80 transition">توقف و ذخیره</button>
+          </div>
           <p id="ocr-progress-pct" class="text-[11px] muted font-mono">۰٪</p>
         </div>
+        <p class="text-[10px] muted leading-relaxed">می‌توانید این پنجره را ببندید و داخل برنامه کتاب‌های دیگر را بخوانید. تا پایان کار، صفحه به صورت خودکار روشن نگه داشته می‌شود.</p>
       </div>
     </div>
   </div>
+
+  <!-- Floating Background OCR Pill -->
+  <button id="ocr-mini-pill" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 card border rounded-full shadow-lg px-3.5 py-2 flex items-center gap-2.5 text-[11px] font-semibold hover:opacity-90 transition">
+    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+    <span id="ocr-mini-text" class="truncate max-w-[200px]">در حال OCR...</span>
+    <span id="ocr-mini-pct" class="font-mono muted shrink-0">۰٪</span>
+  </button>
 
   <!-- Toast Container -->
   <div id="toasts" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 space-y-2 pointer-events-none flex flex-col items-center"></div>
@@ -1841,17 +1852,48 @@
       }
 
       // ==================== CLIENT-SIDE OCR CONVERTER ====================
+      let isOcrRunning = false;
+      let ocrWakeLock = null;
+
+      async function acquireWakeLock() {
+        try {
+          if ('wakeLock' in navigator && !ocrWakeLock) {
+            ocrWakeLock = await navigator.wakeLock.request('screen');
+            ocrWakeLock.addEventListener('release', () => { ocrWakeLock = null; });
+          }
+        } catch {}
+      }
+
+      async function releaseWakeLock() {
+        try {
+          if (ocrWakeLock) { await ocrWakeLock.release(); ocrWakeLock = null; }
+        } catch {}
+      }
+
       function openOcrModal() {
-        $('ocr-setup-view').classList.remove('hidden');
-        $('ocr-progress-view').classList.add('hidden');
-        $('ocr-progress-bar').style.width = '0%';
-        $('ocr-progress-pct').textContent = '۰٪';
+        if (isOcrRunning) {
+          $('ocr-setup-view').classList.add('hidden');
+          $('ocr-progress-view').classList.remove('hidden');
+          $('ocr-mini-pill').classList.add('hidden');
+        } else {
+          $('ocr-setup-view').classList.remove('hidden');
+          $('ocr-progress-view').classList.add('hidden');
+          $('ocr-progress-bar').style.width = '0%';
+          $('ocr-progress-pct').textContent = '۰٪';
+        }
         $('modal-ocr').classList.remove('hidden');
         if (window.lucide) lucide.createIcons();
       }
 
-      function closeOcrModal() {
+      function minimizeOcrModal() {
         $('modal-ocr').classList.add('hidden');
+        if (isOcrRunning) $('ocr-mini-pill').classList.remove('hidden');
+      }
+
+      function closeOcrModal() {
+        if (isOcrRunning) { minimizeOcrModal(); return; }
+        $('modal-ocr').classList.add('hidden');
+        $('ocr-mini-pill').classList.add('hidden');
       }
 
       function setOcrProgress(msg, pct) {
@@ -1859,6 +1901,8 @@
         $('ocr-status-text').textContent = msg;
         $('ocr-progress-bar').style.width = clamped + '%';
         $('ocr-progress-pct').textContent = toFa(clamped) + '٪';
+        $('ocr-mini-text').textContent = msg;
+        $('ocr-mini-pct').textContent = toFa(clamped) + '٪';
       }
 
       async function ocrCanvasOrBlob(source, lang, onProg) {
@@ -1874,8 +1918,11 @@
       let ocrCancelRequested = false;
 
       async function runOcrConversion() {
+        if (isOcrRunning) { openOcrModal(); return; }
         const book = state.books.find(b => b.id === state.activeBookId);
         if (!book || !state.bookBlobs[book.id]) return;
+        isOcrRunning = true;
+        await acquireWakeLock();
 
         const lang = $('ocr-lang-select').value;
         const rawMax = parseInt($('ocr-max-pages').value, 10);
@@ -1980,9 +2027,15 @@
           };
           state.books.unshift(converted);
           persistBooks();
-          closeOcrModal();
-          renderLibrary();
-          openBook(converted.id);
+          const wasMinimized = $('modal-ocr').classList.contains('hidden');
+          isOcrRunning = false;
+          $('ocr-mini-pill').classList.add('hidden');
+          $('modal-ocr').classList.add('hidden');
+          if (state.activeNav === 'library' && !state.activeBookId) renderLibrary();
+          if (!wasMinimized) {
+            renderLibrary();
+            openBook(converted.id);
+          }
           toast(ocrCancelRequested
             ? `پردازش متوقف شد و ${toFa(pagesOut.length)} صفحه ذخیره گردید`
             : `کتاب تایپی با ${toFa(pagesOut.length)} صفحه ساخته شد`);
@@ -1990,6 +2043,9 @@
           closeOcrModal();
           toast(`خطا در OCR: ${err.message}`);
         } finally {
+          isOcrRunning = false;
+          $('ocr-mini-pill').classList.add('hidden');
+          await releaseWakeLock();
           if (worker && typeof worker.terminate === 'function') {
             try { await worker.terminate(); } catch {}
           }
@@ -2020,7 +2076,12 @@
       $('btn-close-ocr').addEventListener('click', closeOcrModal);
       $('btn-cancel-ocr').addEventListener('click', closeOcrModal);
       $('btn-start-ocr').addEventListener('click', runOcrConversion);
+      $('btn-minimize-ocr').addEventListener('click', minimizeOcrModal);
+      $('ocr-mini-pill').addEventListener('click', openOcrModal);
       $('btn-stop-ocr').addEventListener('click', () => { ocrCancelRequested = true; $('ocr-status-text').textContent = 'در حال توقف و ذخیره صفحات پردازش‌شده...'; });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isOcrRunning) acquireWakeLock();
+      });
 
       $('btn-prev-ch').addEventListener('click', () => stepReading(-1));
       $('btn-next-ch').addEventListener('click', () => stepReading(1));
