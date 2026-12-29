@@ -1,7 +1,7 @@
 {
   "name": "نورخوان — کتابخوان ساده و مدرن",
   "short_name": "نورخوان",
-  "description": "کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA)",
+  "description": "کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA) قابل میزبانی روی GitHub Pages.",
   "start_url": "/EBook/",
   "scope": "/EBook/",
   "display": "standalone",

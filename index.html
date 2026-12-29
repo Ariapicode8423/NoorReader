@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نورخوان — کتابخوان ساده و مدرن</title>
   <meta name="theme-color" content="#f5efe2" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
+  <link rel="manifest" href="/EBook/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/EBook/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/EBook/icons/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="نورخوان" />
   <meta name="description" content="کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA) با پشتیبانی از EPUB، PDF، DOCX، TXT، MD، HTML، FB2، RTF، ODT، CBZ و زبان‌های فارسی، عربی و لاتین." />
@@ -22,8 +23,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
   <!-- PDF.js for PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <meta name="referrer" content="no-referrer" />
   <!-- Marked for Markdown -->
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <!-- DOMPurify for XSS sanitization -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.7/purify.min.js"></script>
 
   <!-- Multilingual Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -446,7 +450,7 @@
         <div class="card border rounded-3xl p-5 space-y-2.5">
           <h2 class="text-sm font-bold">حریم خصوصی و میزبانی در گیت‌هاب</h2>
           <p class="text-xs muted leading-relaxed">
-            این برنامه ثبت‌نام، تبلیغ و سرور ندارد. فایل کتاب‌هایی که اضافه می‌کنید، نشانک‌ها، هایلایت‌ها و آمار مطالعه تنها روی مرورگر دستگاه شما نگهداری می‌شوند و کل اپلیکیشن به‌صورت PWA روی GitHub Pages قابل میزبانی است.
+            این برنامه ثبت‌نام، تبلیغ و سرور ندارد و تمام کتاب‌ها و یادداشت‌ها فقط روی مرورگر دستگاه شما می‌مانند. محتوای تمام فایل‌های بازشده پیش از نمایش توسط فیلتر ضد XSS (DOMPurify) پاک‌سازی می‌شوند، لینک‌های خارجی با noopener/noreferrer محدود می‌شوند و بازیابی فایل پشتیبان نیز در برابر فایل‌های دست‌کاری‌شده محافظت شده است. لطفاً فایل پشتیبان یا کتاب‌های شخصی خود را داخل مخزن عمومی گیت‌هاب آپلود نکنید.
           </p>
         </div>
       </section>
@@ -706,6 +710,90 @@
       const toFa = (n) => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
       const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
       const todayKey = () => new Date().toISOString().slice(0, 10);
+
+      // ==================== SECURITY HARDENING HELPERS ====================
+      const MAX_FILE_BYTES = 80 * 1024 * 1024; // 80 MB upload guard
+      const MAX_BACKUP_BYTES = 10 * 1024 * 1024; // 10 MB backup guard
+      const MAX_ZIP_ENTRIES = 1500;
+      const activeObjectUrls = [];
+
+      function revokeObjectUrls() {
+        while (activeObjectUrls.length) {
+          try { URL.revokeObjectURL(activeObjectUrls.pop()); } catch {}
+        }
+      }
+
+      function sanitizeUrl(url) {
+        const val = String(url || '').trim();
+        if (!val) return '';
+        if (/^(https?:|mailto:|#)/i.test(val)) return val;
+        if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(val)) return val;
+        return '';
+      }
+
+      function sanitizeHtml(dirty) {
+        const input = String(dirty || '');
+        if (window.DOMPurify) {
+          const clean = DOMPurify.sanitize(input, {
+            FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base', 'svg', 'math'],
+            FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'onsubmit', 'style', 'srcdoc', 'formaction'],
+            ALLOW_DATA_ATTR: false
+          });
+          const doc = new DOMParser().parseFromString(clean, 'text/html');
+          doc.querySelectorAll('a[href]').forEach(a => {
+            const safe = sanitizeUrl(a.getAttribute('href'));
+            if (!safe) a.removeAttribute('href');
+            else {
+              a.setAttribute('href', safe);
+              if (/^https?:/i.test(safe)) {
+                a.setAttribute('target', '_blank');
+                a.setAttribute('rel', 'noopener noreferrer nofollow');
+              }
+            }
+          });
+          doc.querySelectorAll('img[src]').forEach(img => {
+            const safe = sanitizeUrl(img.getAttribute('src'));
+            if (!safe) img.remove();
+            else img.setAttribute('src', safe);
+          });
+          return doc.body.innerHTML;
+        }
+        // Strict offline fallback sanitizer if DOMPurify CDN fails
+        const doc = new DOMParser().parseFromString(input, 'text/html');
+        doc.querySelectorAll('script,style,iframe,frame,frameset,object,embed,applet,form,input,button,textarea,select,meta,link,base,svg,math').forEach(n => n.remove());
+        doc.querySelectorAll('*').forEach(el => {
+          Array.from(el.attributes).forEach(attr => {
+            const name = attr.name.toLowerCase();
+            if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'formaction') {
+              el.removeAttribute(attr.name);
+            } else if ((name === 'href' || name === 'src') && !sanitizeUrl(attr.value)) {
+              el.removeAttribute(attr.name);
+            }
+          });
+          if (el.tagName === 'A' && /^https?:/i.test(el.getAttribute('href') || '')) {
+            el.setAttribute('target', '_blank');
+            el.setAttribute('rel', 'noopener noreferrer nofollow');
+          }
+        });
+        return doc.body.innerHTML;
+      }
+
+      function safeZipEntryPath(name) {
+        const clean = String(name || '').replace(/\\/g, '/');
+        if (!clean || clean.startsWith('/') || clean.split('/').includes('..')) return null;
+        return clean;
+      }
+
+      function stripDangerousKeys(obj) {
+        if (!obj || typeof obj !== 'object') return obj;
+        if (Array.isArray(obj)) return obj.map(stripDangerousKeys);
+        const out = {};
+        for (const [k, v] of Object.entries(obj)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          out[k] = stripDangerousKeys(v);
+        }
+        return out;
+      }
 
       // ==================== STATE ====================
       const DEFAULT_PREFS = {
@@ -994,6 +1082,7 @@
 
       function closeReader() {
         stopReadingTimer();
+        revokeObjectUrls();
         state.activeBookId = null;
         closeSheets();
         hideSelectionBar();
@@ -1014,7 +1103,7 @@
         } else if (book.renderType === 'cbz' && state.bookBlobs[book.id]) {
           await renderCbzInto(stage, state.bookBlobs[book.id]);
         } else {
-          stage.innerHTML = ch?.html || '<p class="muted">محتوایی یافت نشد.</p>';
+          stage.innerHTML = sanitizeHtml(ch?.html || '<p class="muted">محتوایی یافت نشد.</p>');
         }
 
         $('reader-ch-name').textContent = ch?.title || `فصل ${toFa(state.activeChapter + 1)}`;
@@ -1128,11 +1217,15 @@
       async function renderCbzInto(stage, arrayBuffer) {
         if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
         const zip = await JSZip.loadAsync(arrayBuffer);
-        const imgs = Object.keys(zip.files).filter(n => /\.(jpe?g|png|webp|gif)$/i.test(n) && !zip.files[n].dir).sort();
+        const allNames = Object.keys(zip.files);
+        if (allNames.length > MAX_ZIP_ENTRIES) throw new Error('تعداد فایل‌های داخل آرشیو بیش از حد مجاز است');
+        const imgs = allNames.filter(n => safeZipEntryPath(n) && /\.(jpe?g|png|webp|gif)$/i.test(n) && !zip.files[n].dir).sort();
         for (const name of imgs) {
           const blob = await zip.file(name).async('blob');
           const img = document.createElement('img');
-          img.src = URL.createObjectURL(blob);
+          const objUrl = URL.createObjectURL(blob);
+          activeObjectUrls.push(objUrl);
+          img.src = objUrl;
           img.className = 'comic-page';
           img.alt = name;
           stage.appendChild(img);
@@ -1142,6 +1235,7 @@
       async function handleFiles(fileList) {
         const files = Array.from(fileList || []);
         for (const file of files) {
+          if (file.size > MAX_FILE_BYTES) { toast('حجم فایل بیش از حد مجاز (۸۰ مگابایت) است'); continue; }
           const ext = (file.name.split('.').pop() || '').toLowerCase();
           const title = file.name.replace(/\.[^.]+$/, '');
           const id = 'bk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
@@ -1152,13 +1246,13 @@
               book = { id, title, author: 'فایل متنی', format: 'TXT', dir: detectDir(t), chapters: [{ title, html: `<h1>${esc(title)}</h1>${textToHtml(t)}` }] };
             } else if (ext === 'md') {
               const t = await file.text();
-              const html = window.marked ? marked.parse(t) : textToHtml(t);
+              const html = sanitizeHtml(window.marked ? marked.parse(t) : textToHtml(t));
               book = { id, title, author: 'Markdown', format: 'MD', dir: detectDir(t), chapters: [{ title, html }] };
             } else if (ext === 'html' || ext === 'htm') {
               const raw = await file.text();
               const doc = new DOMParser().parseFromString(raw, 'text/html');
               doc.querySelectorAll('script,style').forEach(n => n.remove());
-              book = { id, title: doc.title || title, author: 'HTML', format: 'HTML', dir: detectDir(doc.body.innerText || ''), chapters: [{ title: doc.title || title, html: doc.body.innerHTML }] };
+              book = { id, title: doc.title || title, author: 'HTML', format: 'HTML', dir: detectDir(doc.body.innerText || ''), chapters: [{ title: doc.title || title, html: sanitizeHtml(doc.body.innerHTML) }] };
             } else if (ext === 'fb2') {
               const raw = await file.text();
               const xml = new DOMParser().parseFromString(raw, 'text/xml');
@@ -1177,7 +1271,7 @@
             } else if (ext === 'docx') {
               if (!window.mammoth) throw new Error('Mammoth در دسترس نیست');
               const res = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
-              book = { id, title, author: 'Word', format: 'DOCX', dir: detectDir(res.value.replace(/<[^>]+>/g, ' ')), chapters: [{ title, html: res.value }] };
+              book = { id, title, author: 'Word', format: 'DOCX', dir: detectDir(res.value.replace(/<[^>]+>/g, ' ')), chapters: [{ title, html: sanitizeHtml(res.value) }] };
             } else if (ext === 'odt') {
               if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
               const zip = await JSZip.loadAsync(await file.arrayBuffer());
@@ -1189,6 +1283,7 @@
             } else if (ext === 'epub') {
               if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
               const zip = await JSZip.loadAsync(await file.arrayBuffer());
+              if (Object.keys(zip.files).length > MAX_ZIP_ENTRIES) throw new Error('تعداد فایل‌های EPUB بیش از حد مجاز است');
               const cont = await zip.file('META-INF/container.xml')?.async('string');
               const opfPath = new DOMParser().parseFromString(cont, 'text/xml').querySelector('rootfile')?.getAttribute('full-path');
               if (!opfPath) throw new Error('ساختار EPUB نامعتبر است');
@@ -1207,7 +1302,7 @@
                 if (!f) continue;
                 const hDoc = new DOMParser().parseFromString(await f.async('string'), 'text/html');
                 hDoc.querySelectorAll('script,style').forEach(n => n.remove());
-                const html = hDoc.body?.innerHTML?.trim();
+                const html = sanitizeHtml(hDoc.body?.innerHTML?.trim() || '');
                 if (html) chapters.push({ title: hDoc.querySelector('h1,h2,h3,title')?.textContent?.trim() || `فصل ${toFa(chapters.length + 1)}`, html });
               }
               if (!chapters.length) throw new Error('فصل قابل خواندنی پیدا نشد');
@@ -1456,11 +1551,17 @@
         const f = e.target.files?.[0];
         if (!f) return;
         try {
-          const data = JSON.parse(await f.text());
-          if (data.prefs) state.prefs = { ...DEFAULT_PREFS, ...data.prefs };
-          if (Array.isArray(data.notes)) state.notes = data.notes;
-          if (data.progress) state.progress = data.progress;
-          if (data.stats) state.stats = data.stats;
+          if (f.size > MAX_BACKUP_BYTES) throw new Error('حجم فایل پشتیبان زیاد است');
+          const data = stripDangerousKeys(JSON.parse(await f.text()));
+          if (!data || typeof data !== 'object') throw new Error('ساختار نامعتبر');
+          if (data.prefs && typeof data.prefs === 'object') {
+            const allowedPrefs = {};
+            Object.keys(DEFAULT_PREFS).forEach(k => { if (k in data.prefs) allowedPrefs[k] = data.prefs[k]; });
+            state.prefs = { ...DEFAULT_PREFS, ...allowedPrefs };
+          }
+          if (Array.isArray(data.notes)) state.notes = data.notes.slice(0, 5000);
+          if (data.progress && typeof data.progress === 'object') state.progress = data.progress;
+          if (data.stats && typeof data.stats === 'object') state.stats = data.stats;
           save(K_PREFS, state.prefs); save(K_NOTES, state.notes); save(K_PROG, state.progress); save(K_STATS, state.stats);
           applyPrefs(); renderStats(); renderAllNotes();
           toast('پشتیبان با موفقیت بازیابی شد');
@@ -1488,7 +1589,7 @@
       if (window.lucide) lucide.createIcons();
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+          navigator.serviceWorker.register('/EBook/sw.js', { scope: '/EBook/' }).catch(() => {});
         });
       }
       let deferredInstallPrompt = null;
