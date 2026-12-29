@@ -334,9 +334,14 @@
             <h1 class="text-xl font-bold tracking-tight">کتابخانهٔ من</h1>
             <p id="lib-count-text" class="text-xs muted mt-0.5">هنوز کتابی اضافه نشده است</p>
           </div>
-          <div id="lib-search-wrap" class="hidden relative w-44 sm:w-56">
-            <i data-lucide="search" class="w-3.5 h-3.5 muted absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"></i>
-            <input id="lib-search-input" type="text" placeholder="جست‌وجو..." class="w-full soft border rounded-full py-1.5 ps-8 pe-3 text-xs outline-none" />
+          <div id="lib-search-wrap" class="hidden flex items-center gap-1.5">
+            <button id="btn-refresh-covers" class="soft border p-1.5 rounded-full hover:opacity-80 transition shrink-0" title="یافتن جلد کتاب‌ها">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+            </button>
+            <div class="relative w-36 sm:w-52">
+              <i data-lucide="search" class="w-3.5 h-3.5 muted absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"></i>
+              <input id="lib-search-input" type="text" placeholder="جست‌وجو..." class="w-full soft border rounded-full py-1.5 ps-8 pe-3 text-xs outline-none" />
+            </div>
           </div>
         </div>
 
@@ -839,9 +844,46 @@
 
       const ALLOWED_COVER_HOSTS = ['covers.openlibrary.org', 'books.google.com', 'books.googleusercontent.com', 'lh3.googleusercontent.com'];
 
+      function normalizeFaTitle(s) {
+        return String(s || '')
+          .replace(/\u200c/g, ' ')
+          .replace(/[ي]/g, 'ی')
+          .replace(/[ك]/g, 'ک')
+          .replace(/[\u064B-\u065F\u0670]/g, '')
+          .replace(/[_\-]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      async function blobToSmallDataUrl(blob, maxW = 320) {
+        return new Promise((resolve) => {
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const scale = Math.min(1, maxW / Math.max(1, img.width));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = w; canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.78));
+            } catch {
+              resolve(null);
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          };
+          img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+          img.src = url;
+        });
+      }
+
       function isSafeCoverUrl(url) {
+        const s = String(url || '');
+        if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(s)) return true;
         try {
-          const u = new URL(String(url || ''));
+          const u = new URL(s);
           return u.protocol === 'https:' && ALLOWED_COVER_HOSTS.some(h => u.hostname === h || u.hostname.endsWith('.' + h));
         } catch {
           return false;
@@ -850,44 +892,76 @@
 
       async function fetchBookCover(title, author = '', skipUrls = []) {
         if (!state.prefs.autoFetchCovers) return null;
-        const cleanTitle = String(title || '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const cleanTitle = normalizeFaTitle(title);
         if (cleanTitle.length < 2) return null;
-        const cleanAuthor = String(author || '').replace(/^(فایل متنی|Markdown|HTML|PDF|Word|OpenDocument|RTF|EPUB|FB2|کمیک CBZ)$/i, '').trim();
+        const cleanAuthor = normalizeFaTitle(String(author || '').replace(/^(فایل متنی|Markdown|HTML|PDF|Word|OpenDocument|RTF|EPUB|FB2|کمیک CBZ)$/i, ''));
 
-        const queryText = cleanAuthor ? `${cleanTitle} ${cleanAuthor}` : cleanTitle;
+        const queries = cleanAuthor ? [`${cleanTitle} ${cleanAuthor}`, cleanTitle] : [cleanTitle];
 
-        // 1. Try Google Books API (plain query works far better for Persian/Arabic than intitle:)
-        try {
-          const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(queryText)}&maxResults=5`);
-          if (res.ok) {
-            const data = await res.json();
-            const items = Array.isArray(data?.items) ? data.items : [];
-            for (const item of items) {
-              const links = item?.volumeInfo?.imageLinks || {};
-              const rawThumb = links.thumbnail || links.smallThumbnail || '';
-              const httpsThumb = rawThumb.replace(/^http:\/\//i, 'https://').replace(/&edge=curl/gi, '');
-              if (isSafeCoverUrl(httpsThumb) && !skipUrls.includes(httpsThumb)) return httpsThumb;
-            }
-          }
-        } catch {}
-
-        // 2. Fallback: Open Library Search API (general query)
-        try {
-          const params = new URLSearchParams({ q: queryText, limit: '5' });
-          const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`);
-          if (res.ok) {
-            const data = await res.json();
-            const docs = Array.isArray(data?.docs) ? data.docs : [];
-            for (const doc of docs) {
-              if (doc?.cover_i) {
-                const url = `https://covers.openlibrary.org/b/id/${encodeURIComponent(doc.cover_i)}-M.jpg`;
-                if (isSafeCoverUrl(url) && !skipUrls.includes(url)) return url;
+        // 1. Try Google Books API sequentially (title+author, then title-only)
+        for (const q of queries) {
+          try {
+            const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=6`);
+            if (res.ok) {
+              const data = await res.json();
+              const items = Array.isArray(data?.items) ? data.items : [];
+              for (const item of items) {
+                const links = item?.volumeInfo?.imageLinks || {};
+                const rawThumb = links.thumbnail || links.smallThumbnail || '';
+                const httpsThumb = rawThumb.replace(/^http:\/\//i, 'https://').replace(/&edge=curl/gi, '');
+                if (isSafeCoverUrl(httpsThumb) && !skipUrls.includes(httpsThumb)) return httpsThumb;
               }
             }
-          }
-        } catch {}
+          } catch {}
+        }
+
+        // 2. Fallback: Open Library Search API (title-only works best for Persian classics)
+        for (const q of [cleanTitle, ...(cleanAuthor ? [`${cleanTitle} ${cleanAuthor}`] : [])]) {
+          try {
+            const params = new URLSearchParams({ q, limit: '6' });
+            const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`);
+            if (res.ok) {
+              const data = await res.json();
+              const docs = Array.isArray(data?.docs) ? data.docs : [];
+              for (const doc of docs) {
+                if (doc?.cover_i) {
+                  const url = `https://covers.openlibrary.org/b/id/${encodeURIComponent(doc.cover_i)}-M.jpg`;
+                  if (isSafeCoverUrl(url) && !skipUrls.includes(url)) return url;
+                }
+              }
+            }
+          } catch {}
+        }
 
         return null;
+      }
+
+      let isFetchingQueue = false;
+      async function fetchMissingCoversSequentially(showSummary = false) {
+        if (isFetchingQueue || !state.prefs.autoFetchCovers) return;
+        const missing = state.books.filter(b => !b.coverUrl && (showSummary || !b._coverAttempted));
+        if (!missing.length) {
+          if (showSummary) toast('همهٔ کتاب‌ها بررسی شده‌اند');
+          return;
+        }
+        isFetchingQueue = true;
+        let found = 0;
+        if (showSummary) toast(`در حال جست‌وجوی جلد برای ${toFa(missing.length)} کتاب...`);
+        for (const book of missing) {
+          book._coverAttempted = true;
+          const url = await fetchBookCover(book.title, book.author, book._triedCovers || []);
+          if (url) {
+            book.coverUrl = url;
+            found++;
+            persistBooks();
+            if (state.activeNav === 'library' && !state.activeBookId) renderLibrary();
+          }
+          await new Promise(r => setTimeout(r, 250)); // Gentle spacing to avoid HTTP 429
+        }
+        isFetchingQueue = false;
+        if (showSummary) {
+          toast(found ? `جلد ${toFa(found)} کتاب پیدا شد` : 'جلدی از اینترنت یافت نشد (احتمال محدودیت شبکه یا نبود کاور)');
+        }
       }
 
       function stripDangerousKeys(obj) {
@@ -1144,20 +1218,9 @@
           grid.appendChild(card);
         });
         if (window.lucide) lucide.createIcons();
-        // Auto-fetch missing covers for books already in the library (once per session)
+        // Gently fetch missing covers sequentially to avoid rate limits
         if (state.prefs.autoFetchCovers) {
-          filtered.forEach(book => {
-            if (!book.coverUrl && !book._coverAttempted) {
-              book._coverAttempted = true;
-              fetchBookCover(book.title, book.author, book._triedCovers || []).then(url => {
-                if (url) {
-                  book.coverUrl = url;
-                  persistBooks();
-                  renderLibrary();
-                }
-              });
-            }
-          });
+          fetchMissingCoversSequentially(false);
         }
       }
 
@@ -1528,7 +1591,33 @@
               const bt = oDoc.querySelector('title')?.textContent?.trim() || title;
               const au = oDoc.querySelector('creator')?.textContent?.trim() || 'EPUB';
               const manifest = {};
-              oDoc.querySelectorAll('manifest > item').forEach(it => manifest[it.getAttribute('id')] = it.getAttribute('href'));
+              let coverHref = null;
+              const coverMetaId = oDoc.querySelector('meta[name="cover"]')?.getAttribute('content');
+              oDoc.querySelectorAll('manifest > item').forEach(it => {
+                const iid = it.getAttribute('id');
+                const href = it.getAttribute('href');
+                const props = it.getAttribute('properties') || '';
+                const mt = it.getAttribute('media-type') || '';
+                manifest[iid] = href;
+                if (!coverHref && (props.includes('cover-image') || (coverMetaId && iid === coverMetaId)) && mt.startsWith('image/')) {
+                  coverHref = href;
+                }
+              });
+              if (!coverHref) {
+                const imgKey = Object.keys(zip.files).find(n => !zip.files[n].dir && /cover.*\.(jpe?g|png|webp)$/i.test(n));
+                if (imgKey) coverHref = '__RAW__:' + imgKey;
+              }
+              let embeddedCoverUrl = null;
+              if (coverHref) {
+                try {
+                  const rawPath = coverHref.startsWith('__RAW__:') ? coverHref.slice(8) : (opfDir + coverHref.split('#')[0]);
+                  const cf = zip.file(decodeURIComponent(rawPath)) || zip.file(rawPath);
+                  if (cf) {
+                    const cBlob = await cf.async('blob');
+                    embeddedCoverUrl = await blobToSmallDataUrl(cBlob);
+                  }
+                } catch {}
+              }
               const chapters = [];
               for (const ref of Array.from(oDoc.querySelectorAll('spine > itemref'))) {
                 const href = manifest[ref.getAttribute('idref')];
@@ -1542,7 +1631,7 @@
                 if (html) chapters.push({ title: hDoc.querySelector('h1,h2,h3,title')?.textContent?.trim() || `فصل ${toFa(chapters.length + 1)}`, html });
               }
               if (!chapters.length) throw new Error('فصل قابل خواندنی پیدا نشد');
-              book = { id, title: bt, author: au, format: 'EPUB', dir: detectDir(chapters[0].html.replace(/<[^>]+>/g, ' ')), chapters };
+              book = { id, title: bt, author: au, format: 'EPUB', coverUrl: embeddedCoverUrl, dir: detectDir(chapters[0].html.replace(/<[^>]+>/g, ' ')), chapters };
             } else if (ext === 'pdf') {
               const buf = await file.arrayBuffer();
               state.bookBlobs[id] = buf;
@@ -1628,6 +1717,7 @@
       $('sheet-backdrop').addEventListener('click', closeSheets);
 
       $('lib-search-input').addEventListener('input', renderLibrary);
+      $('btn-refresh-covers').addEventListener('click', () => { state.books.forEach(b => b._coverAttempted = false); fetchMissingCoversSequentially(true); });
       $('file-input').addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
 
       // Drag & drop
