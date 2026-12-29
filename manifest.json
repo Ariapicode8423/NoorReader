@@ -1,26 +1,26 @@
 {
   "name": "نورخوان — کتابخوان ساده و مدرن",
   "short_name": "نورخوان",
-  "description": "کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA) قابل میزبانی روی GitHub Pages.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA)",
+  "start_url": "/EBook/",
+  "scope": "/EBook/",
   "display": "standalone",
   "background_color": "#f5efe2",
   "theme_color": "#30281e",
   "lang": "fa",
   "dir": "rtl",
   "icons": [
-  {
-    "src": "./icons/icon-192.png",
-    "sizes": "192x192",
-    "type": "image/png",
-    "purpose": "any"
-  },
-  {
-    "src": "./icons/icon-512.png",
-    "sizes": "512x512",
-    "type": "image/png",
-    "purpose": "any"
-  }
- ]
+    {
+      "src": "/EBook/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/EBook/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
