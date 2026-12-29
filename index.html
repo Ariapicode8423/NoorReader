@@ -4,8 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نورخوان — کتابخوان ساده و مدرن</title>
-  <meta name="theme-color" content="#faf8f3" />
-  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#f5efe2" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="نورخوان" />
   <meta name="description" content="کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA) با پشتیبانی از EPUB، PDF، DOCX، TXT، MD، HTML، FB2، RTF، ODT، CBZ و زبان‌های فارسی، عربی و لاتین." />
 
   <!-- Tailwind CSS -->
@@ -1484,9 +1488,29 @@
       if (window.lucide) lucide.createIcons();
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
         });
       }
+      let deferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const headerAdd = document.querySelector('header label[for="file-input"]');
+        if (headerAdd && !document.getElementById('btn-pwa-install')) {
+          const btn = document.createElement('button');
+          btn.id = 'btn-pwa-install';
+          btn.className = 'btn-primary px-3 py-1.5 rounded-full text-xs font-semibold hover:opacity-90 transition';
+          btn.textContent = 'نصب';
+          btn.addEventListener('click', async () => {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            btn.remove();
+          });
+          headerAdd.parentElement.prepend(btn);
+        }
+      });
     })();
   </script>
 </body>
