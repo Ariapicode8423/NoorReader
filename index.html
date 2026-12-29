@@ -775,8 +775,8 @@
           </select>
         </div>
         <div class="space-y-1">
-          <label for="ocr-max-pages" class="font-medium muted block">حداکثر تعداد صفحات برای پردازش</label>
-          <input id="ocr-max-pages" type="number" min="1" max="100" value="15" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" />
+          <label for="ocr-max-pages" class="font-medium muted block">تعداد صفحات (خالی = همه صفحات کتاب)</label>
+          <input id="ocr-max-pages" type="number" min="1" placeholder="همه صفحات" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" />
         </div>
         <div class="flex justify-end gap-2 pt-1">
           <button id="btn-cancel-ocr" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
@@ -788,7 +788,10 @@
         <div class="w-full h-2 rounded-full soft overflow-hidden">
           <div id="ocr-progress-bar" class="h-full btn-primary transition-all duration-150" style="width: 0%"></div>
         </div>
-        <p id="ocr-progress-pct" class="text-[11px] muted text-end font-mono">۰٪</p>
+        <div class="flex items-center justify-between gap-2">
+          <button id="btn-stop-ocr" class="soft border px-3 py-1.5 rounded-full text-[11px] font-semibold hover:opacity-80 transition">توقف و ذخیره تا همین‌جا</button>
+          <p id="ocr-progress-pct" class="text-[11px] muted font-mono">۰٪</p>
+        </div>
       </div>
     </div>
   </div>
@@ -1829,30 +1832,55 @@
         return (res?.data?.text || '').trim();
       }
 
+      let ocrCancelRequested = false;
+
       async function runOcrConversion() {
         const book = state.books.find(b => b.id === state.activeBookId);
         if (!book || !state.bookBlobs[book.id]) return;
 
         const lang = $('ocr-lang-select').value;
-        const maxPages = Math.max(1, Math.min(100, parseInt($('ocr-max-pages').value, 10) || 15));
+        const rawMax = parseInt($('ocr-max-pages').value, 10);
+        const maxPages = (!isNaN(rawMax) && rawMax > 0) ? rawMax : Infinity;
+        ocrCancelRequested = false;
 
         $('ocr-setup-view').classList.add('hidden');
         $('ocr-progress-view').classList.remove('hidden');
 
+        let worker = null;
+        const getWorker = async () => {
+          if (worker) return worker;
+          if (!window.Tesseract) throw new Error('موتور Tesseract.js در دسترس نیست');
+          if (typeof Tesseract.createWorker === 'function') {
+            worker = await Tesseract.createWorker(lang);
+            return worker;
+          }
+          return null;
+        };
+
+        const recognizeFast = async (source, onProg) => {
+          const w = await getWorker();
+          if (w) {
+            const res = await w.recognize(source);
+            return (res?.data?.text || '').trim();
+          }
+          return ocrCanvasOrBlob(source, lang, onProg);
+        };
+
+        const pagesOut = [];
         try {
-          const pagesOut = [];
           const rawBuf = state.bookBlobs[book.id];
 
           if (book.renderType === 'image') {
             setOcrProgress('در حال خواندن متن تصویر (OCR)...', 10);
             const blob = new Blob([rawBuf]);
-            const txt = await ocrCanvasOrBlob(blob, lang, (p) => setOcrProgress('در حال تشخیص متن تصویر...', 10 + p * 85));
+            const txt = await recognizeFast(blob, (p) => setOcrProgress('در حال تشخیص متن تصویر...', 10 + p * 85));
             pagesOut.push({ title: 'صفحه ۱', html: txt ? `<h1>${esc(book.title)}</h1>${textToHtml(txt)}` : '<p class="muted">متنی در تصویر تشخیص داده نشد.</p>' });
           } else if (book.renderType === 'pdf') {
             if (!window.pdfjsLib) throw new Error('PDF.js در دسترس نیست');
             const pdf = await pdfjsLib.getDocument({ data: rawBuf.slice(0) }).promise;
             const total = Math.min(pdf.numPages, maxPages);
             for (let i = 1; i <= total; i++) {
+              if (ocrCancelRequested) break;
               const basePct = ((i - 1) / total) * 100;
               setOcrProgress(`بررسی صفحه ${toFa(i)} از ${toFa(total)}...`, basePct);
               const page = await pdf.getPage(i);
@@ -1861,36 +1889,41 @@
               const nativeText = (tc.items || []).map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
               let pageText = nativeText;
               if (nativeText.length < 30) {
-                // Scanned page — run Tesseract.js OCR on rendered canvas
+                setOcrProgress(`OCR صفحه ${toFa(i)} از ${toFa(total)}...`, basePct);
                 const vp = page.getViewport({ scale: 1.8 });
                 const canvas = document.createElement('canvas');
                 canvas.width = vp.width; canvas.height = vp.height;
                 await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-                pageText = await ocrCanvasOrBlob(canvas, lang, (p) =>
+                pageText = await recognizeFast(canvas, (p) =>
                   setOcrProgress(`OCR صفحه ${toFa(i)} از ${toFa(total)}...`, basePct + (p * 100) / total)
                 );
+                // Free canvas memory immediately for large 300+ page books
+                canvas.width = 0; canvas.height = 0;
               }
               if (pageText) {
                 pagesOut.push({ title: `صفحه ${toFa(i)}`, html: `<h2>صفحه ${toFa(i)}</h2>${textToHtml(pageText)}` });
               }
+              setOcrProgress(`تکمیل صفحه ${toFa(i)} از ${toFa(total)}...`, (i / total) * 100);
             }
           } else if (book.renderType === 'cbz') {
             if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
             const zip = await JSZip.loadAsync(rawBuf);
-            const imgs = Object.keys(zip.files)
+            const allImgs = Object.keys(zip.files)
               .filter(n => safeZipEntryPath(n) && /\.(jpe?g|png|webp|gif)$/i.test(n) && !zip.files[n].dir)
-              .sort()
-              .slice(0, maxPages);
+              .sort();
+            const imgs = Number.isFinite(maxPages) ? allImgs.slice(0, maxPages) : allImgs;
             for (let i = 0; i < imgs.length; i++) {
+              if (ocrCancelRequested) break;
               const basePct = (i / Math.max(1, imgs.length)) * 100;
               setOcrProgress(`OCR تصویر ${toFa(i + 1)} از ${toFa(imgs.length)}...`, basePct);
               const blob = await zip.file(imgs[i]).async('blob');
-              const txt = await ocrCanvasOrBlob(blob, lang, (p) =>
+              const txt = await recognizeFast(blob, (p) =>
                 setOcrProgress(`OCR تصویر ${toFa(i + 1)} از ${toFa(imgs.length)}...`, basePct + (p * 100) / Math.max(1, imgs.length))
               );
               if (txt) {
                 pagesOut.push({ title: `صفحه ${toFa(i + 1)}`, html: `<h2>صفحه ${toFa(i + 1)}</h2>${textToHtml(txt)}` });
               }
+              setOcrProgress(`تکمیل تصویر ${toFa(i + 1)} از ${toFa(imgs.length)}...`, ((i + 1) / Math.max(1, imgs.length)) * 100);
             }
           }
 
@@ -1911,10 +1944,16 @@
           closeOcrModal();
           renderLibrary();
           openBook(converted.id);
-          toast(`کتاب تایپی با ${toFa(pagesOut.length)} صفحه ساخته شد`);
+          toast(ocrCancelRequested
+            ? `پردازش متوقف شد و ${toFa(pagesOut.length)} صفحه ذخیره گردید`
+            : `کتاب تایپی با ${toFa(pagesOut.length)} صفحه ساخته شد`);
         } catch (err) {
           closeOcrModal();
           toast(`خطا در OCR: ${err.message}`);
+        } finally {
+          if (worker && typeof worker.terminate === 'function') {
+            try { await worker.terminate(); } catch {}
+          }
         }
       }
 
@@ -1942,6 +1981,7 @@
       $('btn-close-ocr').addEventListener('click', closeOcrModal);
       $('btn-cancel-ocr').addEventListener('click', closeOcrModal);
       $('btn-start-ocr').addEventListener('click', runOcrConversion);
+      $('btn-stop-ocr').addEventListener('click', () => { ocrCancelRequested = true; $('ocr-status-text').textContent = 'در حال توقف و ذخیره صفحات پردازش‌شده...'; });
 
       $('btn-prev-ch').addEventListener('click', () => stepReading(-1));
       $('btn-next-ch').addEventListener('click', () => stepReading(1));
