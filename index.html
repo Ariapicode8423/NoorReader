@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نورخوان — کتابخوان ساده و مدرن</title>
   <meta name="theme-color" content="#f5efe2" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' data: blob: https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
   <link rel="manifest" href="/EBook/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/EBook/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/EBook/icons/icon-192.png" />
@@ -28,6 +28,8 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <!-- DOMPurify for XSS sanitization -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.7/purify.min.js"></script>
+  <!-- Tesseract.js for client-side OCR (fas / ara / eng) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 
   <!-- Multilingual Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -293,7 +295,7 @@
 <body data-theme="paper">
 
   <!-- Hidden global file input -->
-  <input id="file-input" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.html,.htm,.fb2,.rtf,.odt,.cbz,.cbr,.mobi,.azw3" class="hidden" />
+  <input id="file-input" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.html,.htm,.fb2,.rtf,.odt,.cbz,.cbr,.mobi,.azw3,.jpg,.jpeg,.png,.webp" class="hidden" />
   <input id="backup-input" type="file" accept=".json" class="hidden" />
   <input id="custom-font-input" type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
   <input id="custom-cover-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
@@ -539,6 +541,10 @@
         </div>
 
         <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-run-ocr" class="hidden px-2.5 py-1.5 rounded-full soft border hover:opacity-85 transition text-[11px] font-semibold flex items-center gap-1" title="تبدیل به کتاب تایپی (OCR)">
+            <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>
+            <span>OCR</span>
+          </button>
           <button id="btn-open-toc" class="p-2 rounded-full hover:bg-black/5 transition" title="فهرست و جست‌وجو">
             <i data-lucide="list" class="w-4 h-4"></i>
           </button>
@@ -739,6 +745,50 @@
       <div class="flex justify-end gap-2">
         <button id="btn-cancel-note" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
         <button id="btn-confirm-note" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold">ذخیره</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OCR Modal (Language Picker + Live Progress) -->
+  <div id="modal-ocr" class="hidden fixed inset-0 z-50 sheet-backdrop flex items-center justify-center p-4">
+    <div class="card border rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold flex items-center gap-2">
+          <i data-lucide="scan-text" class="w-4 h-4"></i>
+          تبدیل به کتاب تایپی (OCR)
+        </h3>
+        <button id="btn-close-ocr" class="p-1.5 rounded-full hover:bg-black/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="ocr-setup-view" class="space-y-3 text-xs">
+        <p class="muted leading-relaxed">
+          متن صفحات به‌صورت کامل داخل مرورگر شما استخراج و به کتاب تایپی قابل تنظیم (با پشتیبانی از فونت، تم، حاشیه و ورق زدن) تبدیل می‌شود.
+        </p>
+        <div class="space-y-1">
+          <label for="ocr-lang-select" class="font-medium muted block">زبان متن</label>
+          <select id="ocr-lang-select" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none">
+            <option value="fas+eng">فارسی + انگلیسی (پیشنهادی)</option>
+            <option value="fas">فقط فارسی</option>
+            <option value="ara+eng">عربی + انگلیسی</option>
+            <option value="eng">فقط انگلیسی / لاتین</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="ocr-max-pages" class="font-medium muted block">حداکثر تعداد صفحات برای پردازش</label>
+          <input id="ocr-max-pages" type="number" min="1" max="100" value="15" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btn-cancel-ocr" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
+          <button id="btn-start-ocr" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold">شروع تبدیل</button>
+        </div>
+      </div>
+      <div id="ocr-progress-view" class="hidden space-y-3 text-xs">
+        <p id="ocr-status-text" class="font-medium">در حال آماده‌سازی موتور OCR...</p>
+        <div class="w-full h-2 rounded-full soft overflow-hidden">
+          <div id="ocr-progress-bar" class="h-full btn-primary transition-all duration-150" style="width: 0%"></div>
+        </div>
+        <p id="ocr-progress-pct" class="text-[11px] muted text-end font-mono">۰٪</p>
       </div>
     </div>
   </div>
@@ -1340,10 +1390,21 @@
           await renderPdfInto(stage, state.bookBlobs[book.id]);
         } else if (book.renderType === 'cbz' && state.bookBlobs[book.id]) {
           await renderCbzInto(stage, state.bookBlobs[book.id]);
+        } else if (book.renderType === 'image' && state.bookBlobs[book.id]) {
+          const blob = new Blob([state.bookBlobs[book.id]]);
+          const objUrl = URL.createObjectURL(blob);
+          activeObjectUrls.push(objUrl);
+          const img = document.createElement('img');
+          img.src = objUrl;
+          img.className = 'comic-page';
+          img.alt = book.title;
+          stage.appendChild(img);
         } else {
           stage.innerHTML = sanitizeHtml(ch?.html || '<p class="muted">محتوایی یافت نشد.</p>');
         }
 
+        const canOcr = (book.renderType === 'pdf' || book.renderType === 'cbz' || book.renderType === 'image') && !!state.bookBlobs[book.id];
+        $('btn-run-ocr').classList.toggle('hidden', !canOcr);
         $('reader-ch-name').textContent = ch?.title || `فصل ${toFa(state.activeChapter + 1)}`;
         $('btn-prev-ch').disabled = state.activeChapter <= 0;
         $('btn-next-ch').disabled = state.activeChapter >= book.chapters.length - 1;
@@ -1659,6 +1720,18 @@
                 id, title, author: ext.toUpperCase(), format: ext.toUpperCase(), dir: 'rtl',
                 chapters: [{ title: 'نیاز به مبدل محلی', html: `<h1>فرمت ${esc(ext.toUpperCase())}</h1><p>برای خواندن کامل فرمت‌های اختصاصی فشرده (${esc(ext.toUpperCase())}) در نسخهٔ GitHub Pages می‌توانید ماژول‌های اختیاری WebAssembly مانند <code>foliate-js</code> یا <code>libunrar.wasm</code> را فعال کنید یا فایل را به EPUB/CBZ تبدیل نمایید.</p>` }]
               };
+            } else if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+              const buf = await file.arrayBuffer();
+              state.bookBlobs[id] = buf;
+              book = { id, title, author: 'تصویر (آماده OCR)', format: ext.toUpperCase(), dir: 'rtl', renderType: 'image', serializable: false, chapters: [{ title, html: '' }] };
+              // Immediately open OCR modal after adding an image
+              state.books.unshift(book);
+              persistBooks();
+              renderLibrary();
+              openBook(book.id);
+              $('btn-run-ocr').classList.remove('hidden');
+              openOcrModal();
+              continue;
             } else {
               throw new Error('فرمت پشتیبانی نمی‌شود');
             }
@@ -1725,6 +1798,126 @@
         URL.revokeObjectURL(url);
       }
 
+      // ==================== CLIENT-SIDE OCR CONVERTER ====================
+      function openOcrModal() {
+        $('ocr-setup-view').classList.remove('hidden');
+        $('ocr-progress-view').classList.add('hidden');
+        $('ocr-progress-bar').style.width = '0%';
+        $('ocr-progress-pct').textContent = '۰٪';
+        $('modal-ocr').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function closeOcrModal() {
+        $('modal-ocr').classList.add('hidden');
+      }
+
+      function setOcrProgress(msg, pct) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        $('ocr-status-text').textContent = msg;
+        $('ocr-progress-bar').style.width = clamped + '%';
+        $('ocr-progress-pct').textContent = toFa(clamped) + '٪';
+      }
+
+      async function ocrCanvasOrBlob(source, lang, onProg) {
+        if (!window.Tesseract) throw new Error('موتور Tesseract.js در دسترس نیست');
+        const res = await Tesseract.recognize(source, lang, {
+          logger: (m) => {
+            if (m && typeof m.progress === 'number' && onProg) onProg(m.progress, m.status);
+          }
+        });
+        return (res?.data?.text || '').trim();
+      }
+
+      async function runOcrConversion() {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book || !state.bookBlobs[book.id]) return;
+
+        const lang = $('ocr-lang-select').value;
+        const maxPages = Math.max(1, Math.min(100, parseInt($('ocr-max-pages').value, 10) || 15));
+
+        $('ocr-setup-view').classList.add('hidden');
+        $('ocr-progress-view').classList.remove('hidden');
+
+        try {
+          const pagesOut = [];
+          const rawBuf = state.bookBlobs[book.id];
+
+          if (book.renderType === 'image') {
+            setOcrProgress('در حال خواندن متن تصویر (OCR)...', 10);
+            const blob = new Blob([rawBuf]);
+            const txt = await ocrCanvasOrBlob(blob, lang, (p) => setOcrProgress('در حال تشخیص متن تصویر...', 10 + p * 85));
+            pagesOut.push({ title: 'صفحه ۱', html: txt ? `<h1>${esc(book.title)}</h1>${textToHtml(txt)}` : '<p class="muted">متنی در تصویر تشخیص داده نشد.</p>' });
+          } else if (book.renderType === 'pdf') {
+            if (!window.pdfjsLib) throw new Error('PDF.js در دسترس نیست');
+            const pdf = await pdfjsLib.getDocument({ data: rawBuf.slice(0) }).promise;
+            const total = Math.min(pdf.numPages, maxPages);
+            for (let i = 1; i <= total; i++) {
+              const basePct = ((i - 1) / total) * 100;
+              setOcrProgress(`بررسی صفحه ${toFa(i)} از ${toFa(total)}...`, basePct);
+              const page = await pdf.getPage(i);
+              // Fast path: check native PDF text layer first
+              const tc = await page.getTextContent().catch(() => ({ items: [] }));
+              const nativeText = (tc.items || []).map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+              let pageText = nativeText;
+              if (nativeText.length < 30) {
+                // Scanned page — run Tesseract.js OCR on rendered canvas
+                const vp = page.getViewport({ scale: 1.8 });
+                const canvas = document.createElement('canvas');
+                canvas.width = vp.width; canvas.height = vp.height;
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+                pageText = await ocrCanvasOrBlob(canvas, lang, (p) =>
+                  setOcrProgress(`OCR صفحه ${toFa(i)} از ${toFa(total)}...`, basePct + (p * 100) / total)
+                );
+              }
+              if (pageText) {
+                pagesOut.push({ title: `صفحه ${toFa(i)}`, html: `<h2>صفحه ${toFa(i)}</h2>${textToHtml(pageText)}` });
+              }
+            }
+          } else if (book.renderType === 'cbz') {
+            if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
+            const zip = await JSZip.loadAsync(rawBuf);
+            const imgs = Object.keys(zip.files)
+              .filter(n => safeZipEntryPath(n) && /\.(jpe?g|png|webp|gif)$/i.test(n) && !zip.files[n].dir)
+              .sort()
+              .slice(0, maxPages);
+            for (let i = 0; i < imgs.length; i++) {
+              const basePct = (i / Math.max(1, imgs.length)) * 100;
+              setOcrProgress(`OCR تصویر ${toFa(i + 1)} از ${toFa(imgs.length)}...`, basePct);
+              const blob = await zip.file(imgs[i]).async('blob');
+              const txt = await ocrCanvasOrBlob(blob, lang, (p) =>
+                setOcrProgress(`OCR تصویر ${toFa(i + 1)} از ${toFa(imgs.length)}...`, basePct + (p * 100) / Math.max(1, imgs.length))
+              );
+              if (txt) {
+                pagesOut.push({ title: `صفحه ${toFa(i + 1)}`, html: `<h2>صفحه ${toFa(i + 1)}</h2>${textToHtml(txt)}` });
+              }
+            }
+          }
+
+          if (!pagesOut.length) throw new Error('متن قابل استخراجی یافت نشد');
+
+          const sampleText = pagesOut[0].html.replace(/<[^>]+>/g, ' ');
+          const converted = {
+            id: 'ocr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            title: `${book.title} (تایپی)`,
+            author: `${book.author || 'OCR'} · OCR`,
+            format: 'OCR',
+            dir: detectDir(sampleText),
+            coverUrl: book.coverUrl || null,
+            chapters: pagesOut
+          };
+          state.books.unshift(converted);
+          persistBooks();
+          closeOcrModal();
+          renderLibrary();
+          openBook(converted.id);
+          toast(`کتاب تایپی با ${toFa(pagesOut.length)} صفحه ساخته شد`);
+        } catch (err) {
+          closeOcrModal();
+          toast(`خطا در OCR: ${err.message}`);
+        }
+      }
+
       // ==================== EVENTS ====================
       document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setNav(b.dataset.nav)));
       document.querySelectorAll('[data-close-sheets]').forEach(b => b.addEventListener('click', closeSheets));
@@ -1745,6 +1938,10 @@
       $('btn-open-text-settings').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-text-settings').classList.remove('hidden'); });
       $('btn-open-toc').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-toc').classList.remove('hidden'); renderTocSheets(); });
       $('btn-reader-bookmark').addEventListener('click', () => addNoteItem('bookmark'));
+      $('btn-run-ocr').addEventListener('click', openOcrModal);
+      $('btn-close-ocr').addEventListener('click', closeOcrModal);
+      $('btn-cancel-ocr').addEventListener('click', closeOcrModal);
+      $('btn-start-ocr').addEventListener('click', runOcrConversion);
 
       $('btn-prev-ch').addEventListener('click', () => stepReading(-1));
       $('btn-next-ch').addEventListener('click', () => stepReading(1));
