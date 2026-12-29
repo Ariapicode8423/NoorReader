@@ -1,4 +1,4 @@
-const CACHE_NAME = 'noorreader-v7';
+const CACHE_NAME = 'noorreader-v8';
 const ASSETS = ['/EBook/', '/EBook/index.html', '/EBook/manifest.json', '/EBook/icons/icon-192.png', '/EBook/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -296,6 +296,7 @@
   <input id="file-input" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.html,.htm,.fb2,.rtf,.odt,.cbz,.cbr,.mobi,.azw3" class="hidden" />
   <input id="backup-input" type="file" accept=".json" class="hidden" />
   <input id="custom-font-input" type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+  <input id="custom-cover-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
 
   <!-- ==================== APP SHELL (NON-READER) ==================== -->
   <div id="app-shell" class="min-h-screen flex flex-col pb-24">
@@ -1006,6 +1007,7 @@
         currentPage: 0,
         totalPages: 1,
         pendingQuote: '',
+        targetCoverBookId: null,
         readingTimer: null,
         lastActiveTs: Date.now()
       };
@@ -1154,15 +1156,21 @@
           card.innerHTML = `
             <div class="aspect-[3/4] soft flex flex-col justify-between relative border-b overflow-hidden" style="border-color: var(--border)">
               ${book.coverUrl && isSafeCoverUrl(book.coverUrl) ? `<img data-cover-img="${esc(book.id)}" src="${esc(book.coverUrl)}" alt="${esc(book.title)}" loading="lazy" class="absolute inset-0 w-full h-full object-cover" />` : ''}
-              <div class="relative z-10 p-3 flex items-center justify-between">
+              <div class="relative z-10 p-3 flex items-center justify-between gap-1">
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full card border backdrop-blur-sm">${esc(book.format)}</span>
-                <button data-del-book="${esc(book.id)}" class="p-1.5 rounded-full card border hover:opacity-80 muted" title="حذف">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                </button>
+                <div class="flex items-center gap-1">
+                  <button data-pick-cover="${esc(book.id)}" class="p-1.5 rounded-full card border hover:opacity-80 muted" title="انتخاب جلد از گالری">
+                    <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button data-del-book="${esc(book.id)}" class="p-1.5 rounded-full card border hover:opacity-80 muted" title="حذف">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
               </div>
               ${book.coverUrl && isSafeCoverUrl(book.coverUrl)
-                ? `<div class="relative z-10 p-3 pt-6 bg-gradient-to-t from-black/75 via-black/40 to-transparent text-white">
-                    <h3 class="font-bold text-xs leading-snug line-clamp-2">${esc(book.title)}</h3>
+                ? `<div class="relative z-10 px-3 pb-3 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent text-white">
+                    <h3 class="font-bold text-xs leading-snug line-clamp-2 drop-shadow-sm">${esc(book.title)}</h3>
+                    <p class="text-[10px] text-white/80 truncate mt-0.5">${esc(book.author || '')}</p>
                   </div>`
                 : `<div class="p-4 pt-0 space-y-1">
                     <h3 class="font-bold text-sm leading-snug line-clamp-3">${esc(book.title)}</h3>
@@ -1204,6 +1212,12 @@
             });
           }
           card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-pick-cover]')) {
+              e.stopPropagation();
+              state.targetCoverBookId = book.id;
+              $('custom-cover-input').click();
+              return;
+            }
             if (e.target.closest('[data-del-book]')) {
               e.stopPropagation();
               state.books = state.books.filter(x => x.id !== book.id);
@@ -1871,6 +1885,26 @@
       $('btn-reset-layout').addEventListener('click', () => {
         Object.assign(state.prefs, { fontSize: 19, fontWeight: 400, lineHeight: 1.95, marginX: 36, textAlign: 'justify' });
         applyPrefs(); toast('چیدمان بازنشانی شد');
+      });
+
+      $('custom-cover-input').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        const bookId = state.targetCoverBookId;
+        e.target.value = '';
+        state.targetCoverBookId = null;
+        if (!f || !bookId) return;
+        if (f.size > 15 * 1024 * 1024) { toast('حجم تصویر جلد زیاد است'); return; }
+        const book = state.books.find(b => b.id === bookId);
+        if (!book) return;
+        const dataUrl = await blobToSmallDataUrl(f, 360);
+        if (dataUrl) {
+          book.coverUrl = dataUrl;
+          persistBooks();
+          renderLibrary();
+          toast('جلد کتاب ذخیره شد');
+        } else {
+          toast('خطا در خواندن تصویر');
+        }
       });
 
       $('custom-font-input').addEventListener('change', async (e) => {
