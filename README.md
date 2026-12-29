@@ -6,10 +6,12 @@
 
 بخوانید، هایلایت کنید، فایل‌های اسکن‌شده را با **OCR محلی** به کتاب تایپی تبدیل کنید و تمام کتابخانه خود را بدون نیاز به سرور، ثبت‌نام یا تبلیغ روی دستگاه خودتان نگه دارید.
 
-[[https://img.shields.io/badge/PWA-Installable-30281e?style=flat-square]](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps)
-[[https://img.shields.io/badge/Privacy-100%25%20Local-0f766e?style=flat-square]](#-حریم-خصوصی-و-امنیت)
-[[https://img.shields.io/badge/Hosting-GitHub%20Pages-181717?style=flat-square]](#-راهاندازی-روی-github-pages)
-[[https://img.shields.io/badge/Server-Zero%20Backend-5e6661?style=flat-square]](#-معرفی)
+<p align="center">
+  <a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps"><img src="https://img.shields.io/badge/PWA-Installable-30281e?style=flat-square" alt="PWA Ready" /></a>
+  <a href="#-حریم-خصوصی-و-امنیت"><img src="https://img.shields.io/badge/Privacy-100%25%20Local-0f766e?style=flat-square" alt="Privacy" /></a>
+  <a href="#-راهاندازی-روی-github-pages"><img src="https://img.shields.io/badge/Hosting-GitHub%20Pages-181717?style=flat-square" alt="GitHub Pages" /></a>
+  <a href="#-معرفی"><img src="https://img.shields.io/badge/Server-Zero%20Backend-5e6661?style=flat-square" alt="No Backend" /></a>
+</p>
 
 </div>
 
@@ -110,3 +112,12 @@
 └── .github/
     └── workflows/
         └── deploy.yml          # انتشار دستی روی GitHub Pages (workflow_dispatch)
+
+⚠️ یادداشت‌های مهم
+ * به‌دلیل محدودیت مرورگرهای موبایل (اندروید و iOS)، در هنگام اجرای OCR می‌توانید پنجره پردازش را ببندید و داخل خود برنامه کار کنید، اما تا پایان کار تب مرورگر را کاملاً نبندید.
+🤝 مشارکت و توسعه
+اگر پیشنهادی برای بهبود، گزارش باگ یا پشتیبانی از فرمت‌های جدید دارید، خوشحال می‌شویم از طریق بخش Issues یا ارسال Pull Request در توسعه نورخوان همراه باشید.
+<div align="center">
+ساخته‌شده برای لذت از یک مطالعه آرام، ساده و امن 🌿
+</div>
+
