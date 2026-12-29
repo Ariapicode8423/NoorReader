@@ -6,9 +6,9 @@
   <title>نورخوان — کتابخوان ساده و مدرن</title>
   <meta name="theme-color" content="#f5efe2" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' data: blob: https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
-  <link rel="manifest" href="/EBook/manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/EBook/icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="/EBook/icons/icon-192.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="نورخوان" />
   <meta name="description" content="کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA) با پشتیبانی از EPUB، PDF، DOCX، TXT، MD، HTML، FB2، RTF، ODT، CBZ و زبان‌های فارسی، عربی و لاتین." />
@@ -2348,7 +2348,7 @@
       if (window.lucide) lucide.createIcons();
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/EBook/sw.js', { scope: '/EBook/' }).catch(() => {});
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
         });
       }
       let deferredInstallPrompt = null;
