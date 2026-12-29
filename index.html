@@ -592,10 +592,23 @@
   </div>
 
   <!-- ==================== FLOATING SELECTION TOOLBAR ==================== -->
-  <div id="selection-bar" class="hidden fixed z-50 card border rounded-full shadow-xl px-2 py-1 flex items-center gap-1 text-xs">
-    <button id="sel-highlight" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">هایلایت</button>
-    <button id="sel-note" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">یادداشت</button>
-    <button id="sel-copy" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">کپی</button>
+  <div id="selection-bar" class="hidden fixed z-50 card border rounded-2xl shadow-2xl p-2 flex flex-col gap-1.5 text-xs">
+    <div class="flex items-center justify-center gap-1.5 px-1">
+      <button data-hl-color="#fde047" class="hl-swatch w-5 h-5 rounded-full border border-black/20 transition hover:scale-110" style="background:#fde047" title="زرد"></button>
+      <button data-hl-color="#86efac" class="hl-swatch w-5 h-5 rounded-full border border-black/20 transition hover:scale-110" style="background:#86efac" title="سبز"></button>
+      <button data-hl-color="#7dd3fc" class="hl-swatch w-5 h-5 rounded-full border border-black/20 transition hover:scale-110" style="background:#7dd3fc" title="آبی"></button>
+      <button data-hl-color="#f9a8d4" class="hl-swatch w-5 h-5 rounded-full border border-black/20 transition hover:scale-110" style="background:#f9a8d4" title="صورتی"></button>
+      <button data-hl-color="#fdba74" class="hl-swatch w-5 h-5 rounded-full border border-black/20 transition hover:scale-110" style="background:#fdba74" title="نارنجی"></button>
+      <label class="w-5 h-5 rounded-full border border-black/20 overflow-hidden cursor-pointer flex items-center justify-center text-[10px] font-bold" title="رنگ دلخواه" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);">
+        <input id="sel-custom-color" type="color" value="#fde047" class="opacity-0 w-0 h-0" />
+      </label>
+    </div>
+    <div class="flex items-center justify-center gap-0.5 border-t pt-1" style="border-color: var(--border)">
+      <button id="sel-highlight" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">هایلایت</button>
+      <button id="sel-bookmark" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">بوکمارک</button>
+      <button id="sel-note" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">یادداشت</button>
+      <button id="sel-copy" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">کپی</button>
+    </div>
   </div>
 
   <!-- ==================== SHEET: تنظیمات متن (Jibibook-style) ==================== -->
@@ -1097,6 +1110,7 @@
         currentPage: 0,
         totalPages: 1,
         pendingQuote: '',
+        activeHighlightColor: '#fde047',
         targetCoverBookId: null,
         editBookId: null,
         readingTimer: null,
@@ -1358,7 +1372,7 @@
               <span class="font-bold truncate">${esc(n.bookTitle)} <span class="muted font-normal">· ${badge}</span></span>
               <button data-del-note="${esc(n.id)}" class="muted hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
             </div>
-            ${n.quote ? `<p class="highlight-chip leading-relaxed inline-block">${esc(n.quote)}</p>` : ''}
+            ${n.quote ? `<p class="highlight-chip leading-relaxed inline-block" style="${n.color ? `background:${esc(hexToRgba(n.color, 0.42))}` : ''}">${esc(n.quote)}</p>` : ''}
             ${n.note ? `<p class="leading-relaxed">${esc(n.note)}</p>` : ''}
             <p class="text-[10px] muted">${esc(n.chapterTitle)} · ${new Date(n.createdAt).toLocaleString('fa-IR')}</p>
           `;
@@ -1454,6 +1468,7 @@
           stage.appendChild(img);
         } else {
           stage.innerHTML = sanitizeHtml(ch?.html || '<p class="muted">محتوایی یافت نشد.</p>');
+          applySavedHighlights(stage, book.id, state.activeChapter);
         }
 
         const canOcr = (book.renderType === 'pdf' || book.renderType === 'cbz' || book.renderType === 'image') && !!state.bookBlobs[book.id];
@@ -1614,7 +1629,7 @@
         hls.forEach(n => {
           const el = document.createElement('div');
           el.className = 'soft border rounded-xl p-3 text-xs space-y-1';
-          el.innerHTML = `${n.quote ? `<p class="highlight-chip inline-block">${esc(n.quote)}</p>` : ''}${n.note ? `<p>${esc(n.note)}</p>` : ''}<div class="text-[10px] muted">${esc(n.chapterTitle)}</div>`;
+          el.innerHTML = `${n.quote ? `<p class="highlight-chip inline-block" style="${n.color ? `background:${esc(hexToRgba(n.color, 0.42))}` : ''}">${esc(n.quote)}</p>` : ''}${n.note ? `<p>${esc(n.note)}</p>` : ''}<div class="text-[10px] muted">${esc(n.chapterTitle)}</div>`;
           hlWrap.appendChild(el);
         });
       }
@@ -1829,7 +1844,53 @@
         $('selection-bar').classList.add('hidden');
       }
 
-      function addNoteItem(type, quote = '', note = '') {
+      function hexToRgba(hex, alpha = 0.42) {
+        const clean = String(hex || '#fde047').replace('#', '');
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(253, 224, 71, ${alpha})`;
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function applySavedHighlights(container, bookId, chapterIndex) {
+        const matches = state.notes.filter(
+          n => n.bookId === bookId && n.chapterIndex === chapterIndex && n.quote && (n.type === 'highlight' || n.type === 'note' || n.type === 'bookmark')
+        );
+        if (!matches.length) return;
+        for (const item of matches) {
+          const needle = item.quote.trim();
+          if (needle.length < 2) continue;
+          const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+          const nodes = [];
+          while (walker.nextNode()) nodes.push(walker.currentNode);
+          for (const node of nodes) {
+            if (!node.parentElement || node.parentElement.tagName === 'MARK') continue;
+            const idx = node.nodeValue.indexOf(needle);
+            if (idx !== -1) {
+              const range = document.createRange();
+              range.setStart(node, idx);
+              range.setEnd(node, idx + needle.length);
+              const mark = document.createElement('mark');
+              mark.className = 'highlight-chip';
+              mark.dataset.noteId = item.id;
+              if (item.type === 'bookmark' && !item.color) {
+                mark.style.backgroundColor = 'transparent';
+                mark.style.borderBottom = '2px dashed var(--text-muted)';
+              } else {
+                mark.style.backgroundColor = hexToRgba(item.color || '#fde047', 0.42);
+                mark.style.color = 'inherit';
+              }
+              try {
+                range.surroundContents(mark);
+                break;
+              } catch {}
+            }
+          }
+        }
+      }
+
+      function addNoteItem(type, quote = '', note = '', color = null) {
         const book = state.books.find(b => b.id === state.activeBookId);
         if (!book) return;
         const ch = book.chapters[state.activeChapter];
@@ -1840,7 +1901,7 @@
           bookTitle: book.title,
           chapterIndex: state.activeChapter,
           chapterTitle: ch?.title || `فصل ${toFa(state.activeChapter + 1)}`,
-          quote, note,
+          quote, note, color: color || (type === 'highlight' ? state.activeHighlightColor : null),
           scrollY: Math.round(window.scrollY || 0),
           createdAt: new Date().toISOString()
         });
@@ -2156,22 +2217,58 @@
         });
       });
 
-      // Selection Highlight / Note Toolbar
-      $('reader-prose').addEventListener('mouseup', () => {
+      // Selection Highlight / Bookmark / Note Toolbar (Desktop + Mobile Touch)
+      let selDebounce = null;
+      function updateSelectionToolbar() {
+        if (!state.activeBookId) return;
         const sel = window.getSelection();
         const txt = sel ? sel.toString().trim() : '';
-        if (!txt) { hideSelectionBar(); return; }
+        if (!txt || sel.rangeCount === 0) { hideSelectionBar(); return; }
+        const range = sel.getRangeAt(0);
+        if (!$('reader-prose').contains(range.commonAncestorContainer)) { hideSelectionBar(); return; }
         state.pendingQuote = txt;
-        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        const rect = range.getBoundingClientRect();
         const bar = $('selection-bar');
-        bar.style.top = `${Math.max(60, rect.top - 48)}px`;
-        bar.style.left = `${Math.min(window.innerWidth - 200, Math.max(12, rect.left + rect.width / 2 - 90))}px`;
+        const barW = 240;
+        bar.style.top = `${Math.max(60, rect.top - 82)}px`;
+        bar.style.left = `${Math.min(window.innerWidth - barW - 12, Math.max(12, rect.left + rect.width / 2 - barW / 2))}px`;
         bar.classList.remove('hidden');
+      }
+
+      $('reader-prose').addEventListener('mouseup', () => setTimeout(updateSelectionToolbar, 10));
+      document.addEventListener('selectionchange', () => {
+        if (!state.activeBookId) return;
+        clearTimeout(selDebounce);
+        selDebounce = setTimeout(updateSelectionToolbar, 240);
       });
 
-      $('sel-highlight').addEventListener('click', () => {
-        if (state.pendingQuote) addNoteItem('highlight', state.pendingQuote);
-        hideSelectionBar(); window.getSelection()?.removeAllRanges();
+      function commitHighlight(colorHex) {
+        if (!state.pendingQuote) return;
+        const chosen = colorHex || state.activeHighlightColor || '#fde047';
+        state.activeHighlightColor = chosen;
+        addNoteItem('highlight', state.pendingQuote, '', chosen);
+        applySavedHighlights($('reader-prose'), state.activeBookId, state.activeChapter);
+        hideSelectionBar();
+        window.getSelection()?.removeAllRanges();
+      }
+
+      document.querySelectorAll('.hl-swatch').forEach(btn => {
+        btn.addEventListener('click', () => commitHighlight(btn.dataset.hlColor));
+      });
+      $('sel-custom-color').addEventListener('input', (e) => {
+        state.activeHighlightColor = e.target.value;
+      });
+      $('sel-custom-color').addEventListener('change', (e) => {
+        commitHighlight(e.target.value);
+      });
+
+      $('sel-highlight').addEventListener('click', () => commitHighlight(state.activeHighlightColor));
+      $('sel-bookmark').addEventListener('click', () => {
+        if (!state.pendingQuote) return;
+        addNoteItem('bookmark', state.pendingQuote, '', null);
+        applySavedHighlights($('reader-prose'), state.activeBookId, state.activeChapter);
+        hideSelectionBar();
+        window.getSelection()?.removeAllRanges();
       });
       $('sel-note').addEventListener('click', () => {
         hideSelectionBar();
@@ -2212,7 +2309,8 @@
 
       $('btn-cancel-note').addEventListener('click', () => $('modal-note').classList.add('hidden'));
       $('btn-confirm-note').addEventListener('click', () => {
-        addNoteItem('note', state.pendingQuote, $('modal-note-text').value.trim());
+        addNoteItem('note', state.pendingQuote, $('modal-note-text').value.trim(), state.activeHighlightColor);
+        applySavedHighlights($('reader-prose'), state.activeBookId, state.activeChapter);
         $('modal-note').classList.add('hidden');
         window.getSelection()?.removeAllRanges();
       });
