@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نورخوان — کتابخوان ساده و مدرن</title>
+  <meta name="theme-color" content="#faf8f3" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="description" content="کتابخوان ساده، آرام و ۱۰۰٪ محلی (PWA) با پشتیبانی از EPUB، PDF، DOCX، TXT، MD، HTML، FB2، RTF، ODT، CBZ و زبان‌های فارسی، عربی و لاتین." />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- JSZip for EPUB, ODT, CBZ -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Mammoth for DOCX -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <!-- PDF.js for PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Marked for Markdown -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+
+  <!-- Multilingual Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;1,400&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Vazirmatn:wght@100..900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-page: #faf8f3;
+      --bg-card: #ffffff;
+      --bg-soft: #f1eee7;
+      --text-main: #23201b;
+      --text-muted: #6e6960;
+      --border: rgba(35, 32, 27, 0.09);
+      --accent: #2c2721;
+      --accent-fg: #faf8f3;
+      --highlight: rgba(250, 204, 21, 0.38);
+
+      --reader-font: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+      --reader-size: 19px;
+      --reader-weight: 400;
+      --reader-lh: 1.95;
+      --reader-margin: 36px;
+      --reader-align: justify;
+      --reader-maxw: 720px;
+    }
+
+    [data-theme="white"] {
+      --bg-page: #ffffff;
+      --bg-card: #ffffff;
+      --bg-soft: #f4f4f5;
+      --text-main: #18181b;
+      --text-muted: #71717a;
+      --border: rgba(24, 24, 27, 0.09);
+      --accent: #18181b;
+      --accent-fg: #ffffff;
+      --highlight: rgba(250, 204, 21, 0.35);
+    }
+
+    [data-theme="paper"] {
+      --bg-page: #f5efe2;
+      --bg-card: #fbf8f1;
+      --bg-soft: #eae2d0;
+      --text-main: #30281e;
+      --text-muted: #736756;
+      --border: rgba(48, 40, 30, 0.11);
+      --accent: #30281e;
+      --accent-fg: #fbf8f1;
+      --highlight: rgba(234, 179, 8, 0.32);
+    }
+
+    [data-theme="calm"] {
+      --bg-page: #eef2ee;
+      --bg-card: #f7faf7;
+      --bg-soft: #e2e9e2;
+      --text-main: #1f2b22;
+      --text-muted: #5a6b5e;
+      --border: rgba(31, 43, 34, 0.10);
+      --accent: #224432;
+      --accent-fg: #f7faf7;
+      --highlight: rgba(134, 239, 172, 0.40);
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #19191b;
+      --bg-card: #222225;
+      --bg-soft: #2b2b30;
+      --text-main: #e6e3dc;
+      --text-muted: #9a968f;
+      --border: rgba(230, 227, 220, 0.10);
+      --accent: #e6e3dc;
+      --accent-fg: #19191b;
+      --highlight: rgba(250, 204, 21, 0.28);
+    }
+
+    [data-theme="oled"] {
+      --bg-page: #000000;
+      --bg-card: #0e0e10;
+      --bg-soft: #1a1a1d;
+      --text-main: #dad7d0;
+      --text-muted: #84817a;
+      --border: rgba(255, 255, 255, 0.11);
+      --accent: #dad7d0;
+      --accent-fg: #000000;
+      --highlight: rgba(250, 204, 21, 0.25);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Vazirmatn', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      transition: background-color 0.22s ease, color 0.22s ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border-color: var(--border);
+    }
+
+    .soft {
+      background-color: var(--bg-soft);
+      border-color: var(--border);
+    }
+
+    .muted { color: var(--text-muted); }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    /* Typography Stage */
+    .reader-prose {
+      font-family: var(--reader-font);
+      font-size: var(--reader-size);
+      font-weight: var(--reader-weight);
+      line-height: var(--reader-lh);
+      text-align: var(--reader-align);
+      max-width: var(--reader-maxw);
+      padding-left: var(--reader-margin);
+      padding-right: var(--reader-margin);
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+
+    @media (max-width: 640px) {
+      .reader-prose {
+        padding-left: min(var(--reader-margin), 28px);
+        padding-right: min(var(--reader-margin), 28px);
+      }
+    }
+
+    .reader-prose p {
+      margin: 0 0 1.05em 0;
+      text-align: inherit;
+    }
+
+    .reader-prose h1, .reader-prose h2, .reader-prose h3, .reader-prose h4 {
+      font-weight: 700;
+      line-height: 1.45;
+      margin: 1.5em 0 0.7em 0;
+      text-align: start;
+    }
+
+    .reader-prose h1 { font-size: 1.45em; }
+    .reader-prose h2 { font-size: 1.22em; }
+    .reader-prose h3 { font-size: 1.08em; }
+
+    .reader-prose blockquote {
+      border-inline-start: 2.5px solid var(--border);
+      padding-inline-start: 1em;
+      margin: 1.2em 0;
+      color: var(--text-muted);
+    }
+
+    .reader-prose pre, .reader-prose code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .reader-prose pre {
+      background: var(--bg-soft);
+      padding: 0.9em 1.1em;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 0.85em;
+      text-align: left;
+    }
+
+    .reader-prose img {
+      max-width: 100%;
+      height: auto;
+      margin: 1.2em auto;
+      display: block;
+      border-radius: 10px;
+    }
+
+    .pdf-wrap canvas {
+      max-width: 100%;
+      height: auto !important;
+      margin: 0 auto 18px auto;
+      display: block;
+      border-radius: 6px;
+      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+      background: #fff;
+    }
+
+    .comic-page {
+      max-width: 100%;
+      margin: 0 auto 14px auto;
+      border-radius: 6px;
+    }
+
+    .highlight-chip {
+      background-color: var(--highlight);
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .sheet-backdrop {
+      background-color: rgba(0, 0, 0, 0.32);
+      backdrop-filter: blur(2px);
+    }
+
+    .drop-active {
+      outline: 2px dashed var(--text-main);
+      outline-offset: -10px;
+      background-color: var(--bg-soft) !important;
+    }
+
+    .toast-anim {
+      animation: fadeUp 0.2s ease forwards;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Hide scrollbar cleanly */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body data-theme="paper">
+
+  <!-- Hidden global file input -->
+  <input id="file-input" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.html,.htm,.fb2,.rtf,.odt,.cbz,.cbr,.mobi,.azw3" class="hidden" />
+  <input id="backup-input" type="file" accept=".json" class="hidden" />
+  <input id="custom-font-input" type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+
+  <!-- ==================== APP SHELL (NON-READER) ==================== -->
+  <div id="app-shell" class="min-h-screen flex flex-col pb-24">
+
+    <!-- Minimal Header -->
+    <header class="sticky top-0 z-20 border-b backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-page) 88%, transparent); border-color: var(--border);">
+      <div class="max-w-3xl mx-auto px-5 h-14 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="text-base font-bold tracking-tight">نورخوان</span>
+        </div>
+
+        <!-- Desktop Top Tabs (like Jibibook clean minimalism) -->
+        <nav class="hidden sm:flex items-center gap-1 text-xs font-medium">
+          <button data-nav="library" class="nav-tab px-3 py-1.5 rounded-full transition">کتابخانهٔ من</button>
+          <button data-nav="highlights" class="nav-tab px-3 py-1.5 rounded-full transition">هایلایت‌ها و یادداشت‌ها</button>
+          <button data-nav="stats" class="nav-tab px-3 py-1.5 rounded-full transition">زمان خواندن</button>
+          <button data-nav="settings" class="nav-tab px-3 py-1.5 rounded-full transition">تنظیمات</button>
+        </nav>
+
+        <div class="flex items-center gap-1.5">
+          <label for="file-input" class="cursor-pointer soft border px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 hover:opacity-80 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>افزودن کتاب</span>
+          </label>
+        </div>
+      </div>
+    </header>
+
+    <!-- Dropzone Main Content -->
+    <main id="dropzone" class="flex-1 max-w-3xl w-full mx-auto px-5 py-8">
+
+      <!-- TAB 1: کتابخانهٔ من -->
+      <section id="view-library" class="space-y-6">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl font-bold tracking-tight">کتابخانهٔ من</h1>
+            <p id="lib-count-text" class="text-xs muted mt-0.5">هنوز کتابی اضافه نشده است</p>
+          </div>
+          <div id="lib-search-wrap" class="hidden relative w-44 sm:w-56">
+            <i data-lucide="search" class="w-3.5 h-3.5 muted absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"></i>
+            <input id="lib-search-input" type="text" placeholder="جست‌وجو..." class="w-full soft border rounded-full py-1.5 ps-8 pe-3 text-xs outline-none" />
+          </div>
+        </div>
+
+        <!-- Empty State (Default - NO sample books) -->
+        <div id="lib-empty" class="card border rounded-3xl px-6 py-16 text-center space-y-4">
+          <div class="w-12 h-12 rounded-2xl soft border mx-auto flex items-center justify-center muted">
+            <i data-lucide="book-open" class="w-5 h-5"></i>
+          </div>
+          <div class="space-y-1.5 max-w-sm mx-auto">
+            <h2 class="text-sm font-bold">کتابخانهٔ شما خالی است</h2>
+            <p class="text-xs muted leading-relaxed">
+              فایل کتاب خود را اینجا بکشید و رها کنید یا از دکمهٔ زیر انتخاب نمایید. همهٔ کتاب‌ها و یادداشت‌ها فقط روی دستگاه خودتان می‌مانند.
+            </p>
+          </div>
+          <div class="pt-1">
+            <label for="file-input" class="cursor-pointer btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold hover:opacity-90 transition">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+              <span>افزودن اولین کتاب</span>
+            </label>
+          </div>
+          <p class="text-[11px] muted pt-2">
+            فرمت‌های پشتیبانی‌شده: EPUB · PDF · DOCX · TXT · MD · HTML · FB2 · RTF · ODT · CBZ
+          </p>
+        </div>
+
+        <!-- Uploaded Books Grid -->
+        <div id="lib-grid" class="hidden grid grid-cols-2 sm:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- TAB 2: هایلایت‌ها و یادداشت‌ها -->
+      <section id="view-highlights" class="hidden space-y-6">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl font-bold tracking-tight">هایلایت‌ها و یادداشت‌ها</h1>
+            <p class="text-xs muted mt-0.5">نشانک‌ها و متن‌هایی که هنگام خواندن ذخیره کرده‌اید</p>
+          </div>
+          <button id="btn-export-md" class="soft border px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 hover:opacity-80 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>خروجی</span>
+          </button>
+        </div>
+
+        <div id="all-notes-list" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 3: زمان خواندن -->
+      <section id="view-stats" class="hidden space-y-5">
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">زمان خواندن</h1>
+          <p class="text-xs muted mt-0.5">آمار مطالعهٔ شما فقط روی همین دستگاه ذخیره می‌شود</p>
+        </div>
+
+        <!-- Today Card -->
+        <div class="card border rounded-3xl p-6 space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs muted">خوانده‌شده در امروز</p>
+              <p id="stat-today-min" class="text-3xl font-bold mt-1">۰ دقیقه</p>
+            </div>
+            <div class="text-end">
+              <p class="text-xs muted">هدف روزانه</p>
+              <div class="flex items-center gap-2 mt-1.5">
+                <button id="btn-goal-minus" class="w-7 h-7 rounded-full soft border flex items-center justify-center text-sm font-bold hover:opacity-80">−</button>
+                <span id="stat-goal-val" class="text-sm font-semibold min-w-[56px] text-center">۳۰ دقیقه</span>
+                <button id="btn-goal-plus" class="w-7 h-7 rounded-full soft border flex items-center justify-center text-sm font-bold hover:opacity-80">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="w-full h-2 rounded-full soft overflow-hidden">
+              <div id="stat-goal-bar" class="h-full btn-primary transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="stat-goal-pct" class="text-[11px] muted">۰٪ از هدف روزانه</p>
+          </div>
+        </div>
+
+        <!-- Physical Book Log (like Jibibook) -->
+        <div class="card border rounded-3xl p-6 space-y-3">
+          <h2 class="text-sm font-bold">خواندن کتاب کاغذی</h2>
+          <p class="text-xs muted leading-relaxed">اگر امروز کتاب چاپی خوانده‌اید، زمان آن را به آمار اضافه کنید.</p>
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2.5">
+              <button id="btn-paper-minus" class="w-8 h-8 rounded-full soft border flex items-center justify-center text-sm font-bold hover:opacity-80">−</button>
+              <span id="paper-min-val" class="text-sm font-semibold min-w-[64px] text-center">۱۵ دقیقه</span>
+              <button id="btn-paper-plus" class="w-8 h-8 rounded-full soft border flex items-center justify-center text-sm font-bold hover:opacity-80">+</button>
+            </div>
+            <button id="btn-paper-submit" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold hover:opacity-90 transition">ثبت</button>
+          </div>
+        </div>
+
+        <div class="card border rounded-3xl p-5 flex items-center justify-between text-xs">
+          <span class="muted">مجموع زمان خواندن ثبت‌شده: <strong id="stat-total-min" style="color: var(--text-main)">۰ دقیقه</strong></span>
+          <button id="btn-clear-stats" class="text-rose-600 hover:underline font-medium">پاک کردن آمار</button>
+        </div>
+
+        <p class="text-[11px] muted leading-relaxed px-1">
+          زمان خواندن وقتی کتابی باز است خودکار حساب می‌شود. مکث‌های بیشتر از پنج دقیقه در آمار محاسبه نمی‌شوند.
+        </p>
+      </section>
+
+      <!-- TAB 4: تنظیمات -->
+      <section id="view-settings" class="hidden space-y-5">
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">تنظیمات</h1>
+          <p class="text-xs muted mt-0.5">نمایش، پشتیبان‌گیری و حریم خصوصی</p>
+        </div>
+
+        <!-- Display Theme -->
+        <div class="card border rounded-3xl p-5 space-y-3">
+          <h2 class="text-sm font-bold">نمایش و رنگ صفحه</h2>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs">
+            <button data-set-theme="white" class="theme-btn border rounded-2xl py-2.5 font-medium bg-white text-zinc-900">سفید</button>
+            <button data-set-theme="paper" class="theme-btn border rounded-2xl py-2.5 font-medium bg-[#f5efe2] text-[#30281e]">کاغذی</button>
+            <button data-set-theme="calm" class="theme-btn border rounded-2xl py-2.5 font-medium bg-[#eef2ee] text-[#1f2b22]">ملایم</button>
+            <button data-set-theme="dark" class="theme-btn border rounded-2xl py-2.5 font-medium bg-[#19191b] text-[#e6e3dc]">تاریک</button>
+            <button data-set-theme="oled" class="theme-btn border rounded-2xl py-2.5 font-medium bg-black text-[#dad7d0]">OLED</button>
+            <button id="btn-open-custom-theme-global" class="theme-btn border rounded-2xl py-2.5 font-medium soft">دلخواه</button>
+          </div>
+          <div id="custom-theme-global" class="hidden soft border rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <label class="flex items-center justify-between gap-2">پس‌زمینه <input id="g-custom-bg" type="color" value="#f5efe2" class="w-8 h-6 rounded cursor-pointer bg-transparent border-0" /></label>
+            <label class="flex items-center justify-between gap-2">رنگ متن <input id="g-custom-fg" type="color" value="#30281e" class="w-8 h-6 rounded cursor-pointer bg-transparent border-0" /></label>
+            <label class="flex items-center justify-between gap-2">تاکید <input id="g-custom-ac" type="color" value="#2c2721" class="w-8 h-6 rounded cursor-pointer bg-transparent border-0" /></label>
+          </div>
+        </div>
+
+        <!-- Backup -->
+        <div class="card border rounded-3xl p-5 space-y-3">
+          <h2 class="text-sm font-bold">پشتیبان</h2>
+          <p class="text-xs muted leading-relaxed">
+            جای شما در هر کتاب، نشانک‌ها، هایلایت‌ها، یادداشت‌ها، آمار خواندن، هدف روزانه و تنظیمات نمایش در یک فایل ذخیره می‌شود.
+          </p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="btn-backup-export" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold hover:opacity-90 transition">گرفتن فایل پشتیبان</button>
+            <label for="backup-input" class="cursor-pointer soft border px-4 py-2 rounded-full text-xs font-semibold hover:opacity-80 transition">بارگذاری فایل پشتیبان</label>
+          </div>
+        </div>
+
+        <!-- Privacy / GitHub -->
+        <div class="card border rounded-3xl p-5 space-y-2.5">
+          <h2 class="text-sm font-bold">حریم خصوصی و میزبانی در گیت‌هاب</h2>
+          <p class="text-xs muted leading-relaxed">
+            این برنامه ثبت‌نام، تبلیغ و سرور ندارد. فایل کتاب‌هایی که اضافه می‌کنید، نشانک‌ها، هایلایت‌ها و آمار مطالعه تنها روی مرورگر دستگاه شما نگهداری می‌شوند و کل اپلیکیشن به‌صورت PWA روی GitHub Pages قابل میزبانی است.
+          </p>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Mobile Bottom Navigation (Jibibook-style) -->
+    <nav class="sm:hidden fixed bottom-0 inset-x-0 z-20 border-t backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-page) 92%, transparent); border-color: var(--border);">
+      <div class="grid grid-cols-4 h-16 px-2 text-[10px] font-medium">
+        <button data-nav="library" class="mnav-tab flex flex-col items-center justify-center gap-1 rounded-xl">
+          <i data-lucide="library" class="w-4 h-4"></i>
+          <span>کتابخانهٔ من</span>
+        </button>
+        <button data-nav="highlights" class="mnav-tab flex flex-col items-center justify-center gap-1 rounded-xl">
+          <i data-lucide="highlighter" class="w-4 h-4"></i>
+          <span>یادداشت‌ها</span>
+        </button>
+        <button data-nav="stats" class="mnav-tab flex flex-col items-center justify-center gap-1 rounded-xl">
+          <i data-lucide="clock" class="w-4 h-4"></i>
+          <span>زمان خواندن</span>
+        </button>
+        <button data-nav="settings" class="mnav-tab flex flex-col items-center justify-center gap-1 rounded-xl">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span>تنظیمات</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ==================== READER VIEW (DISTRACTION-FREE) ==================== -->
+  <div id="reader-shell" class="hidden min-h-screen flex flex-col">
+    <!-- Minimal Reader Header -->
+    <header class="sticky top-0 z-20 border-b backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-page) 90%, transparent); border-color: var(--border);">
+      <div class="max-w-4xl mx-auto px-4 h-13 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="btn-reader-back" class="p-2 rounded-full hover:bg-black/5 transition" title="بازگشت">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+          <span id="reader-title" class="text-xs sm:text-sm font-semibold truncate">عنوان کتاب</span>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-open-toc" class="p-2 rounded-full hover:bg-black/5 transition" title="فهرست و جست‌وجو">
+            <i data-lucide="list" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-reader-bookmark" class="p-2 rounded-full hover:bg-black/5 transition" title="نشانک">
+            <i data-lucide="bookmark" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-open-text-settings" class="px-2.5 py-1.5 rounded-full hover:bg-black/5 transition text-xs font-semibold flex items-center gap-1" title="تنظیمات متن">
+            <span>آ</span><span class="text-[10px]">آ</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Reader Stage -->
+    <main class="flex-1 py-8 sm:py-12 pb-24">
+      <article id="reader-prose" class="reader-prose" dir="rtl"></article>
+    </main>
+
+    <!-- Minimal Reader Footer (Jibibook-style progress & time left) -->
+    <footer class="fixed bottom-0 inset-x-0 z-20 border-t backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-page) 92%, transparent); border-color: var(--border);">
+      <div class="max-w-3xl mx-auto px-4 h-12 flex items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button id="btn-prev-ch" class="p-1.5 rounded-full hover:bg-black/5 disabled:opacity-25" title="فصل قبل">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+          <span id="reader-ch-name" class="truncate max-w-[130px] sm:max-w-[230px] muted font-medium">فصل ۱</span>
+          <button id="btn-next-ch" class="p-1.5 rounded-full hover:bg-black/5 disabled:opacity-25" title="فصل بعد">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 muted">
+          <span id="reader-time-left">—</span>
+          <span>·</span>
+          <span id="reader-pct" class="font-semibold" style="color: var(--text-main)">۰٪</span>
+        </div>
+      </div>
+      <div class="w-full h-[2px] soft">
+        <div id="reader-progress-line" class="h-full btn-primary transition-all duration-150" style="width: 0%"></div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== FLOATING SELECTION TOOLBAR ==================== -->
+  <div id="selection-bar" class="hidden fixed z-50 card border rounded-full shadow-xl px-2 py-1 flex items-center gap-1 text-xs">
+    <button id="sel-highlight" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">هایلایت</button>
+    <button id="sel-note" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">یادداشت</button>
+    <button id="sel-copy" class="px-2.5 py-1 rounded-full hover:bg-black/5 font-medium">کپی</button>
+  </div>
+
+  <!-- ==================== SHEET: تنظیمات متن (Jibibook-style) ==================== -->
+  <div id="sheet-backdrop" class="hidden fixed inset-0 z-40 sheet-backdrop"></div>
+
+  <div id="sheet-text-settings" class="hidden fixed bottom-0 sm:bottom-auto sm:top-16 sm:end-6 inset-x-0 sm:inset-x-auto sm:w-[340px] z-50 card border rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+    <div class="flex items-center justify-between">
+      <h3 class="text-sm font-bold">تنظیمات متن</h3>
+      <button data-close-sheets class="p-1.5 rounded-full hover:bg-black/5">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <!-- Color swatches -->
+    <div class="grid grid-cols-5 gap-2">
+      <button data-set-theme="white" class="theme-btn h-9 rounded-xl border bg-white text-zinc-900 text-[11px] font-medium">سفید</button>
+      <button data-set-theme="paper" class="theme-btn h-9 rounded-xl border bg-[#f5efe2] text-[#30281e] text-[11px] font-medium">کاغذی</button>
+      <button data-set-theme="calm" class="theme-btn h-9 rounded-xl border bg-[#eef2ee] text-[#1f2b22] text-[11px] font-medium">ملایم</button>
+      <button data-set-theme="dark" class="theme-btn h-9 rounded-xl border bg-[#19191b] text-[#e6e3dc] text-[11px] font-medium">تاریک</button>
+      <button data-set-theme="oled" class="theme-btn h-9 rounded-xl border bg-black text-[#dad7d0] text-[11px] font-medium">مشکی</button>
+    </div>
+
+    <!-- Font Size (آ آ stepper) -->
+    <div class="soft border rounded-2xl p-1.5 grid grid-cols-2 gap-1.5">
+      <button id="btn-font-dec" class="py-2 rounded-xl hover:bg-black/5 flex items-center justify-center text-sm font-bold">آ−</button>
+      <button id="btn-font-inc" class="py-2 rounded-xl hover:bg-black/5 flex items-center justify-center text-lg font-bold">آ+</button>
+    </div>
+
+    <!-- Font family + Custom upload -->
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between text-xs">
+        <span class="muted font-medium">قلم</span>
+        <label for="custom-font-input" class="cursor-pointer font-semibold hover:underline">افزودن فونت</label>
+      </div>
+      <select id="reader-font-select" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none">
+        <option value="'Vazirmatn', system-ui, sans-serif">Vazirmatn</option>
+        <option value="'Noto Naskh Arabic', serif">Noto Naskh Arabic</option>
+        <option value="'Amiri', serif">Amiri</option>
+        <option value="'Inter', system-ui, sans-serif">Inter (Latin)</option>
+        <option value="'Lora', Georgia, serif">Lora (Latin Serif)</option>
+        <option value="Georgia, serif">Georgia</option>
+        <option value="ui-monospace, monospace">Monospace</option>
+      </select>
+    </div>
+
+    <!-- Font Weight -->
+    <div>
+      <div class="flex justify-between text-xs mb-1">
+        <span class="muted font-medium">ضخامت حروف</span>
+        <span id="lbl-weight" class="font-mono">400</span>
+      </div>
+      <input id="rng-weight" type="range" min="300" max="800" step="100" value="400" class="w-full" />
+    </div>
+
+    <!-- Divider: چیدمان متن -->
+    <div class="pt-2 border-t space-y-3.5" style="border-color: var(--border)">
+      <p class="text-xs font-bold">چیدمان متن</p>
+
+      <!-- Writing Direction -->
+      <div class="grid grid-cols-3 gap-1.5 text-xs">
+        <button data-dir="rtl" class="dir-btn soft border rounded-xl py-1.5 font-medium">راست‌به‌چپ</button>
+        <button data-dir="ltr" class="dir-btn soft border rounded-xl py-1.5 font-medium">چپ‌به‌راست</button>
+        <button data-dir="auto" class="dir-btn soft border rounded-xl py-1.5 font-medium">خودکار</button>
+      </div>
+
+      <!-- Margin -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="muted">فاصله از کناره‌ها</span>
+          <span id="lbl-margin" class="font-mono">36px</span>
+        </div>
+        <input id="rng-margin" type="range" min="12" max="140" step="4" value="36" class="w-full" />
+      </div>
+
+      <!-- Line Height -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="muted">فاصلهٔ خطوط</span>
+          <span id="lbl-lh" class="font-mono">1.95</span>
+        </div>
+        <input id="rng-lh" type="range" min="1.2" max="2.8" step="0.05" value="1.95" class="w-full" />
+      </div>
+
+      <!-- Alignment / Justify -->
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs muted">ترازبندی</span>
+        <div class="flex items-center gap-1">
+          <button data-align="justify" class="align-btn p-1.5 rounded-lg soft border" title="جاستیفای"><i data-lucide="align-justify" class="w-3.5 h-3.5"></i></button>
+          <button data-align="right" class="align-btn p-1.5 rounded-lg soft border" title="راست‌چین"><i data-lucide="align-right" class="w-3.5 h-3.5"></i></button>
+          <button data-align="center" class="align-btn p-1.5 rounded-lg soft border" title="وسط‌چین"><i data-lucide="align-center" class="w-3.5 h-3.5"></i></button>
+          <button data-align="left" class="align-btn p-1.5 rounded-lg soft border" title="چپ‌چین"><i data-lucide="align-left" class="w-3.5 h-3.5"></i></button>
+        </div>
+      </div>
+
+      <!-- Reset layout -->
+      <button id="btn-reset-layout" class="w-full py-2 rounded-xl soft border text-xs font-semibold hover:opacity-80 transition">
+        بازنشانی چیدمان
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== SHEET: فهرست و جست‌وجو ==================== -->
+  <div id="sheet-toc" class="hidden fixed bottom-0 sm:bottom-auto sm:top-16 sm:start-6 inset-x-0 sm:inset-x-auto sm:w-[340px] z-50 card border rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[82vh]">
+    <div class="px-5 pt-4 pb-3 border-b space-y-3" style="border-color: var(--border)">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold">فهرست کتاب</h3>
+        <button data-close-sheets class="p-1.5 rounded-full hover:bg-black/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-4 gap-1 soft p-1 rounded-xl text-[11px] font-medium">
+        <button data-ttab="chapters" class="ttab-btn py-1.5 rounded-lg">فصل‌ها</button>
+        <button data-ttab="bookmarks" class="ttab-btn py-1.5 rounded-lg">نشانک‌ها</button>
+        <button data-ttab="highlights" class="ttab-btn py-1.5 rounded-lg">هایلایت‌ها</button>
+        <button data-ttab="search" class="ttab-btn py-1.5 rounded-lg">جست‌وجو</button>
+      </div>
+    </div>
+    <div class="p-4 overflow-y-auto flex-1">
+      <div id="ttab-chapters" class="space-y-1"></div>
+      <div id="ttab-bookmarks" class="hidden space-y-2"></div>
+      <div id="ttab-highlights" class="hidden space-y-2"></div>
+      <div id="ttab-search" class="hidden space-y-3">
+        <div class="flex gap-1.5">
+          <input id="book-search-q" type="text" placeholder="جست‌وجو در کتاب..." class="flex-1 soft border rounded-xl px-3 py-2 text-xs outline-none" />
+          <button id="btn-book-search" class="btn-primary px-3 rounded-xl text-xs font-semibold">بگرد</button>
+        </div>
+        <div id="book-search-res" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Note Dialog Modal (No browser prompt!) -->
+  <div id="modal-note" class="hidden fixed inset-0 z-50 sheet-backdrop flex items-center justify-center p-4">
+    <div class="card border rounded-3xl max-w-md w-full p-5 space-y-3.5 shadow-2xl">
+      <h3 class="text-sm font-bold">افزودن یادداشت</h3>
+      <blockquote id="modal-note-quote" class="text-xs muted border-s-2 ps-3 line-clamp-3" style="border-color: var(--border)"></blockquote>
+      <textarea id="modal-note-text" rows="3" placeholder="یادداشت خود را بنویسید..." class="w-full soft border rounded-2xl p-3 text-xs outline-none resize-none"></textarea>
+      <div class="flex justify-end gap-2">
+        <button id="btn-cancel-note" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
+        <button id="btn-confirm-note" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold">ذخیره</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toasts" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 space-y-2 pointer-events-none flex flex-col items-center"></div>
+
+  <script>
+    (() => {
+      if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      // ==================== SAFE LOCAL STORAGE ====================
+      const K_PREFS = 'noor_prefs_v2';
+      const K_NOTES = 'noor_notes_v2';
+      const K_PROG = 'noor_prog_v2';
+      const K_STATS = 'noor_stats_v2';
+      const K_BOOKS = 'noor_books_meta_v2';
+
+      const load = (k, fb) => {
+        try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; }
+      };
+      const save = (k, v) => {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+      };
+
+      const toFa = (n) => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+      const todayKey = () => new Date().toISOString().slice(0, 10);
+
+      // ==================== STATE ====================
+      const DEFAULT_PREFS = {
+        theme: 'paper',
+        customBg: '#f5efe2',
+        customFg: '#30281e',
+        customAc: '#2c2721',
+        fontFamily: "'Vazirmatn', system-ui, sans-serif",
+        fontSize: 19,
+        fontWeight: 400,
+        lineHeight: 1.95,
+        marginX: 36,
+        textAlign: 'justify',
+        direction: 'rtl'
+      };
+
+      const state = {
+        prefs: { ...DEFAULT_PREFS, ...load(K_PREFS, {}) },
+        books: [], // Empty by default — NO sample books
+        bookBlobs: {}, // In-memory raw file handles for PDF/CBZ re-rendering in session
+        notes: load(K_NOTES, []), // {id, type:'bookmark'|'highlight'|'note', bookId, bookTitle, chapterIndex, chapterTitle, quote, note, scrollY, createdAt}
+        progress: load(K_PROG, {}),
+        stats: load(K_STATS, { dailyGoal: 30, days: {} }),
+        paperMinutes: 15,
+        activeNav: 'library',
+        activeBookId: null,
+        activeChapter: 0,
+        pendingQuote: '',
+        readingTimer: null,
+        lastActiveTs: Date.now()
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function toast(msg) {
+        const el = document.createElement('div');
+        el.className = 'toast-anim btn-primary px-4 py-2 rounded-full text-xs font-medium shadow-lg whitespace-nowrap';
+        el.textContent = msg;
+        $('toasts').appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 2600);
+      }
+
+      // Restore text-based books from localStorage if small enough
+      function restoreLocalBooks() {
+        const saved = load(K_BOOKS, []);
+        if (Array.isArray(saved)) state.books = saved;
+      }
+      function persistBooks() {
+        // Persist text/html books only (PDF/CBZ binary blobs stay in memory for the session)
+        const serializable = state.books.filter(b => b.serializable !== false);
+        save(K_BOOKS, serializable);
+      }
+
+      // ==================== APPLY PREFS ====================
+      function applyPrefs() {
+        const p = state.prefs;
+        const r = document.documentElement;
+        if (p.theme === 'custom') {
+          document.body.removeAttribute('data-theme');
+          r.style.setProperty('--bg-page', p.customBg);
+          r.style.setProperty('--bg-card', p.customBg);
+          r.style.setProperty('--bg-soft', 'rgba(128,128,128,0.12)');
+          r.style.setProperty('--text-main', p.customFg);
+          r.style.setProperty('--text-muted', p.customFg);
+          r.style.setProperty('--accent', p.customAc);
+          r.style.setProperty('--accent-fg', p.customBg);
+          r.style.setProperty('--border', 'rgba(128,128,128,0.20)');
+        } else {
+          ['--bg-page','--bg-card','--bg-soft','--text-main','--text-muted','--accent','--accent-fg','--border'].forEach(v => r.style.removeProperty(v));
+          document.body.setAttribute('data-theme', p.theme);
+        }
+
+        r.style.setProperty('--reader-font', p.fontFamily);
+        r.style.setProperty('--reader-size', p.fontSize + 'px');
+        r.style.setProperty('--reader-weight', String(p.fontWeight));
+        r.style.setProperty('--reader-lh', String(p.lineHeight));
+        r.style.setProperty('--reader-margin', p.marginX + 'px');
+        r.style.setProperty('--reader-align', p.textAlign);
+
+        $('reader-prose').setAttribute('dir', p.direction);
+        $('reader-font-select').value = p.fontFamily;
+        $('rng-weight').value = p.fontWeight;
+        $('lbl-weight').textContent = p.fontWeight;
+        $('rng-margin').value = p.marginX;
+        $('lbl-margin').textContent = p.marginX + 'px';
+        $('rng-lh').value = p.lineHeight;
+        $('lbl-lh').textContent = Number(p.lineHeight).toFixed(2).replace(/\.?0+$/, '');
+        $('g-custom-bg').value = p.customBg;
+        $('g-custom-fg').value = p.customFg;
+        $('g-custom-ac').value = p.customAc;
+
+        document.querySelectorAll('.theme-btn').forEach(b => {
+          const active = b.dataset.setTheme === p.theme || (b.id === 'btn-open-custom-theme-global' && p.theme === 'custom');
+          b.style.outline = active ? '2px solid var(--text-main)' : 'none';
+          b.style.outlineOffset = '1px';
+        });
+        document.querySelectorAll('.dir-btn').forEach(b => {
+          const active = b.dataset.dir === p.direction;
+          b.classList.toggle('btn-primary', active);
+          b.classList.toggle('soft', !active);
+        });
+        document.querySelectorAll('.align-btn').forEach(b => {
+          const active = b.dataset.align === p.textAlign;
+          b.classList.toggle('btn-primary', active);
+          b.classList.toggle('soft', !active);
+        });
+
+        save(K_PREFS, state.prefs);
+      }
+
+      // ==================== NAVIGATION ====================
+      function setNav(tab) {
+        state.activeNav = tab;
+        ['library', 'highlights', 'stats', 'settings'].forEach(t => {
+          $(`view-${t}`).classList.toggle('hidden', t !== tab);
+        });
+        document.querySelectorAll('.nav-tab').forEach(b => {
+          const active = b.dataset.nav === tab;
+          b.classList.toggle('btn-primary', active);
+          b.classList.toggle('muted', !active);
+        });
+        document.querySelectorAll('.mnav-tab').forEach(b => {
+          const active = b.dataset.nav === tab;
+          b.style.color = active ? 'var(--text-main)' : 'var(--text-muted)';
+          b.style.fontWeight = active ? '700' : '500';
+        });
+        if (tab === 'library') renderLibrary();
+        if (tab === 'highlights') renderAllNotes();
+        if (tab === 'stats') renderStats();
+      }
+
+      // ==================== RENDER LIBRARY ====================
+      function renderLibrary() {
+        const empty = $('lib-empty');
+        const grid = $('lib-grid');
+        const searchWrap = $('lib-search-wrap');
+        const q = $('lib-search-input').value.trim().toLowerCase();
+
+        $('lib-count-text').textContent = state.books.length
+          ? `${toFa(state.books.length)} کتاب در دستگاه شما`
+          : 'هنوز کتابی اضافه نشده است';
+
+        if (!state.books.length) {
+          empty.classList.remove('hidden');
+          grid.classList.add('hidden');
+          searchWrap.classList.add('hidden');
+          return;
+        }
+
+        empty.classList.add('hidden');
+        grid.classList.remove('hidden');
+        searchWrap.classList.remove('hidden');
+
+        const filtered = state.books.filter(b =>
+          !q || b.title.toLowerCase().includes(q) || (b.author || '').toLowerCase().includes(q) || b.format.toLowerCase().includes(q)
+        );
+
+        grid.innerHTML = '';
+        filtered.forEach(book => {
+          const pct = Math.round(state.progress[book.id]?.percent || 0);
+          const card = document.createElement('div');
+          card.className = 'card border rounded-2xl overflow-hidden flex flex-col cursor-pointer hover:opacity-95 transition';
+          card.innerHTML = `
+            <div class="aspect-[3/4] soft p-4 flex flex-col justify-between relative border-b" style="border-color: var(--border)">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full card border">${esc(book.format)}</span>
+                <button data-del-book="${esc(book.id)}" class="p-1.5 rounded-full hover:bg-black/10 muted" title="حذف">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              <div class="space-y-1">
+                <h3 class="font-bold text-sm leading-snug line-clamp-3">${esc(book.title)}</h3>
+                <p class="text-[11px] muted truncate">${esc(book.author || 'کتاب محلی')}</p>
+              </div>
+            </div>
+            <div class="px-3.5 py-2.5 space-y-1.5">
+              <div class="flex justify-between text-[10px] muted">
+                <span>${toFa(book.chapters?.length || 1)} بخش</span>
+                <span>${toFa(pct)}٪</span>
+              </div>
+              <div class="w-full h-1 rounded-full soft overflow-hidden">
+                <div class="h-full btn-primary" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-del-book]')) {
+              e.stopPropagation();
+              state.books = state.books.filter(x => x.id !== book.id);
+              delete state.bookBlobs[book.id];
+              persistBooks();
+              renderLibrary();
+              toast('کتاب حذف شد');
+              return;
+            }
+            openBook(book.id);
+          });
+          grid.appendChild(card);
+        });
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ==================== RENDER NOTES (GLOBAL) ====================
+      function renderAllNotes() {
+        const list = $('all-notes-list');
+        if (!state.notes.length) {
+          list.innerHTML = `<div class="card border rounded-3xl p-10 text-center text-xs muted">هنوز هایلایت یا یادداشتی ثبت نکرده‌اید.</div>`;
+          return;
+        }
+        list.innerHTML = '';
+        state.notes.forEach(n => {
+          const item = document.createElement('div');
+          item.className = 'card border rounded-2xl p-4 space-y-2 text-xs';
+          const badge = n.type === 'bookmark' ? 'نشانک' : n.type === 'highlight' ? 'هایلایت' : 'یادداشت';
+          item.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold truncate">${esc(n.bookTitle)} <span class="muted font-normal">· ${badge}</span></span>
+              <button data-del-note="${esc(n.id)}" class="muted hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+            ${n.quote ? `<p class="highlight-chip leading-relaxed inline-block">${esc(n.quote)}</p>` : ''}
+            ${n.note ? `<p class="leading-relaxed">${esc(n.note)}</p>` : ''}
+            <p class="text-[10px] muted">${esc(n.chapterTitle)} · ${new Date(n.createdAt).toLocaleString('fa-IR')}</p>
+          `;
+          item.querySelector('[data-del-note]').addEventListener('click', () => {
+            state.notes = state.notes.filter(x => x.id !== n.id);
+            save(K_NOTES, state.notes);
+            renderAllNotes();
+            toast('حذف شد');
+          });
+          list.appendChild(item);
+        });
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ==================== STATS ====================
+      function renderStats() {
+        const todayMin = Math.round(state.stats.days[todayKey()] || 0);
+        const goal = Math.max(5, state.stats.dailyGoal || 30);
+        const pct = Math.min(100, Math.round((todayMin / goal) * 100));
+        const total = Math.round(Object.values(state.stats.days).reduce((a, b) => a + b, 0));
+
+        $('stat-today-min').textContent = `${toFa(todayMin)} دقیقه`;
+        $('stat-goal-val').textContent = `${toFa(goal)} دقیقه`;
+        $('stat-goal-bar').style.width = `${pct}%`;
+        $('stat-goal-pct').textContent = `${toFa(pct)}٪ از هدف روزانه`;
+        $('stat-total-min').textContent = `${toFa(total)} دقیقه`;
+        $('paper-min-val').textContent = `${toFa(state.paperMinutes)} دقیقه`;
+      }
+
+      function startReadingTimer() {
+        stopReadingTimer();
+        state.lastActiveTs = Date.now();
+        state.readingTimer = setInterval(() => {
+          if (!state.activeBookId) return;
+          if (Date.now() - state.lastActiveTs > 5 * 60 * 1000) return; // Skip pauses > 5m like Jibibook
+          const key = todayKey();
+          state.stats.days[key] = (state.stats.days[key] || 0) + 1;
+          save(K_STATS, state.stats);
+        }, 60 * 1000);
+      }
+      function stopReadingTimer() {
+        if (state.readingTimer) { clearInterval(state.readingTimer); state.readingTimer = null; }
+      }
+
+      // ==================== READER LOGIC ====================
+      function openBook(id) {
+        const book = state.books.find(b => b.id === id);
+        if (!book) return;
+        state.activeBookId = id;
+        const p = state.progress[id];
+        state.activeChapter = (p && p.chapterIndex < book.chapters.length) ? p.chapterIndex : 0;
+
+        if (book.dir) state.prefs.direction = book.dir;
+        applyPrefs();
+
+        $('app-shell').classList.add('hidden');
+        $('reader-shell').classList.remove('hidden');
+        $('reader-title').textContent = book.title;
+        renderChapter();
+        startReadingTimer();
+      }
+
+      function closeReader() {
+        stopReadingTimer();
+        state.activeBookId = null;
+        closeSheets();
+        hideSelectionBar();
+        $('reader-shell').classList.add('hidden');
+        $('app-shell').classList.remove('hidden');
+        renderLibrary();
+      }
+
+      async function renderChapter() {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book) return;
+        const ch = book.chapters[state.activeChapter];
+        const stage = $('reader-prose');
+        stage.innerHTML = '';
+
+        if (book.renderType === 'pdf' && state.bookBlobs[book.id]) {
+          await renderPdfInto(stage, state.bookBlobs[book.id]);
+        } else if (book.renderType === 'cbz' && state.bookBlobs[book.id]) {
+          await renderCbzInto(stage, state.bookBlobs[book.id]);
+        } else {
+          stage.innerHTML = ch?.html || '<p class="muted">محتوایی یافت نشد.</p>';
+        }
+
+        $('reader-ch-name').textContent = ch?.title || `فصل ${toFa(state.activeChapter + 1)}`;
+        $('btn-prev-ch').disabled = state.activeChapter <= 0;
+        $('btn-next-ch').disabled = state.activeChapter >= book.chapters.length - 1;
+
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        updateReaderProgress();
+        renderTocSheets();
+      }
+
+      function updateReaderProgress() {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book) return;
+        const st = window.scrollY || document.documentElement.scrollTop;
+        const dh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const frac = Math.min(1, Math.max(0, st / dh));
+        const total = Math.max(1, book.chapters.length);
+        const pct = Math.round(((state.activeChapter + frac) / total) * 100);
+
+        $('reader-pct').textContent = `${toFa(pct)}٪`;
+        $('reader-progress-line').style.width = `${pct}%`;
+
+        // Jibibook-style remaining reading time estimate (200 wpm)
+        const chHtml = book.chapters[state.activeChapter]?.html || '';
+        const words = chHtml.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+        if (words > 20) {
+          const leftWords = Math.round(words * (1 - frac));
+          const mins = Math.max(1, Math.ceil(leftWords / 200));
+          $('reader-time-left').textContent = `${toFa(mins)} دقیقه تا پایان فصل`;
+        } else {
+          $('reader-time-left').textContent = book.format;
+        }
+
+        state.progress[book.id] = { chapterIndex: state.activeChapter, percent: pct, updatedAt: new Date().toISOString() };
+        save(K_PROG, state.progress);
+      }
+
+      function renderTocSheets() {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book) return;
+
+        // Chapters
+        const chWrap = $('ttab-chapters');
+        chWrap.innerHTML = '';
+        book.chapters.forEach((c, i) => {
+          const b = document.createElement('button');
+          b.className = `w-full text-start px-3 py-2 rounded-xl text-xs transition ${i === state.activeChapter ? 'btn-primary font-semibold' : 'hover:bg-black/5'}`;
+          b.textContent = c.title || `فصل ${toFa(i + 1)}`;
+          b.addEventListener('click', () => { state.activeChapter = i; renderChapter(); closeSheets(); });
+          chWrap.appendChild(b);
+        });
+
+        // Bookmarks
+        const bmWrap = $('ttab-bookmarks');
+        const bms = state.notes.filter(n => n.bookId === book.id && n.type === 'bookmark');
+        bmWrap.innerHTML = bms.length ? '' : '<p class="text-xs muted text-center py-6">نشانکی ثبت نشده است.</p>';
+        bms.forEach(n => {
+          const el = document.createElement('button');
+          el.className = 'w-full text-start soft border rounded-xl p-3 text-xs space-y-1 hover:opacity-85';
+          el.innerHTML = `<div class="font-semibold">${esc(n.chapterTitle)}</div><div class="text-[10px] muted">${new Date(n.createdAt).toLocaleString('fa-IR')}</div>`;
+          el.addEventListener('click', () => {
+            state.activeChapter = n.chapterIndex;
+            renderChapter().then(() => setTimeout(() => window.scrollTo({ top: n.scrollY || 0, behavior: 'smooth' }), 80));
+            closeSheets();
+          });
+          bmWrap.appendChild(el);
+        });
+
+        // Highlights & Notes
+        const hlWrap = $('ttab-highlights');
+        const hls = state.notes.filter(n => n.bookId === book.id && (n.type === 'highlight' || n.type === 'note'));
+        hlWrap.innerHTML = hls.length ? '' : '<p class="text-xs muted text-center py-6">هایلایت یا یادداشتی نیست.</p>';
+        hls.forEach(n => {
+          const el = document.createElement('div');
+          el.className = 'soft border rounded-xl p-3 text-xs space-y-1';
+          el.innerHTML = `${n.quote ? `<p class="highlight-chip inline-block">${esc(n.quote)}</p>` : ''}${n.note ? `<p>${esc(n.note)}</p>` : ''}<div class="text-[10px] muted">${esc(n.chapterTitle)}</div>`;
+          hlWrap.appendChild(el);
+        });
+      }
+
+      // ==================== FILE PARSERS ====================
+      function detectDir(txt) {
+        const rtl = (txt.match(/[\u0600-\u06FF\u0590-\u05FF]/g) || []).length;
+        const ltr = (txt.match(/[A-Za-z]/g) || []).length;
+        return rtl >= ltr ? 'rtl' : 'ltr';
+      }
+
+      function textToHtml(txt) {
+        return txt.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(Boolean)
+          .map(p => `<p>${esc(p).replace(/\r?\n/g, '<br>')}</p>`).join('\n');
+      }
+
+      async function renderPdfInto(stage, arrayBuffer) {
+        if (!window.pdfjsLib) throw new Error('PDF.js در دسترس نیست');
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+        const wrap = document.createElement('div');
+        wrap.className = 'pdf-wrap';
+        stage.appendChild(wrap);
+        const maxP = Math.min(pdf.numPages, 50);
+        for (let i = 1; i <= maxP; i++) {
+          const page = await pdf.getPage(i);
+          const vp = page.getViewport({ scale: 1.5 });
+          const canvas = document.createElement('canvas');
+          canvas.width = vp.width; canvas.height = vp.height;
+          wrap.appendChild(canvas);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        }
+      }
+
+      async function renderCbzInto(stage, arrayBuffer) {
+        if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
+        const zip = await JSZip.loadAsync(arrayBuffer);
+        const imgs = Object.keys(zip.files).filter(n => /\.(jpe?g|png|webp|gif)$/i.test(n) && !zip.files[n].dir).sort();
+        for (const name of imgs) {
+          const blob = await zip.file(name).async('blob');
+          const img = document.createElement('img');
+          img.src = URL.createObjectURL(blob);
+          img.className = 'comic-page';
+          img.alt = name;
+          stage.appendChild(img);
+        }
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList || []);
+        for (const file of files) {
+          const ext = (file.name.split('.').pop() || '').toLowerCase();
+          const title = file.name.replace(/\.[^.]+$/, '');
+          const id = 'bk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+          try {
+            let book = null;
+            if (ext === 'txt') {
+              const t = await file.text();
+              book = { id, title, author: 'فایل متنی', format: 'TXT', dir: detectDir(t), chapters: [{ title, html: `<h1>${esc(title)}</h1>${textToHtml(t)}` }] };
+            } else if (ext === 'md') {
+              const t = await file.text();
+              const html = window.marked ? marked.parse(t) : textToHtml(t);
+              book = { id, title, author: 'Markdown', format: 'MD', dir: detectDir(t), chapters: [{ title, html }] };
+            } else if (ext === 'html' || ext === 'htm') {
+              const raw = await file.text();
+              const doc = new DOMParser().parseFromString(raw, 'text/html');
+              doc.querySelectorAll('script,style').forEach(n => n.remove());
+              book = { id, title: doc.title || title, author: 'HTML', format: 'HTML', dir: detectDir(doc.body.innerText || ''), chapters: [{ title: doc.title || title, html: doc.body.innerHTML }] };
+            } else if (ext === 'fb2') {
+              const raw = await file.text();
+              const xml = new DOMParser().parseFromString(raw, 'text/xml');
+              const bt = xml.querySelector('book-title')?.textContent || title;
+              const au = [xml.querySelector('first-name')?.textContent, xml.querySelector('last-name')?.textContent].filter(Boolean).join(' ') || 'FB2';
+              const secs = Array.from(xml.querySelectorAll('body > section'));
+              const chapters = (secs.length ? secs : [xml.querySelector('body')]).filter(Boolean).map((s, i) => {
+                const ct = s.querySelector('title')?.textContent?.trim() || `فصل ${toFa(i + 1)}`;
+                return { title: ct, html: `<h1>${esc(ct)}</h1>` + Array.from(s.querySelectorAll('p')).map(p => `<p>${esc(p.textContent)}</p>`).join('') };
+              });
+              book = { id, title: bt, author: au, format: 'FB2', dir: detectDir(chapters[0]?.html || ''), chapters };
+            } else if (ext === 'rtf') {
+              const raw = await file.text();
+              const clean = raw.replace(/\\par[d]?/g, '\n\n').replace(/\\'([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\[a-z]+-?\d* ?/g, '').replace(/[{}]/g, '').trim();
+              book = { id, title, author: 'RTF', format: 'RTF', dir: detectDir(clean), chapters: [{ title, html: `<h1>${esc(title)}</h1>${textToHtml(clean)}` }] };
+            } else if (ext === 'docx') {
+              if (!window.mammoth) throw new Error('Mammoth در دسترس نیست');
+              const res = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+              book = { id, title, author: 'Word', format: 'DOCX', dir: detectDir(res.value.replace(/<[^>]+>/g, ' ')), chapters: [{ title, html: res.value }] };
+            } else if (ext === 'odt') {
+              if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
+              const zip = await JSZip.loadAsync(await file.arrayBuffer());
+              const cXml = await zip.file('content.xml')?.async('string');
+              if (!cXml) throw new Error('content.xml یافت نشد');
+              const xml = new DOMParser().parseFromString(cXml, 'text/xml');
+              const txt = Array.from(xml.getElementsByTagNameNS('*', 'p')).map(p => p.textContent.trim()).filter(Boolean).join('\n\n');
+              book = { id, title, author: 'OpenDocument', format: 'ODT', dir: detectDir(txt), chapters: [{ title, html: `<h1>${esc(title)}</h1>${textToHtml(txt)}` }] };
+            } else if (ext === 'epub') {
+              if (!window.JSZip) throw new Error('JSZip در دسترس نیست');
+              const zip = await JSZip.loadAsync(await file.arrayBuffer());
+              const cont = await zip.file('META-INF/container.xml')?.async('string');
+              const opfPath = new DOMParser().parseFromString(cont, 'text/xml').querySelector('rootfile')?.getAttribute('full-path');
+              if (!opfPath) throw new Error('ساختار EPUB نامعتبر است');
+              const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+              const oDoc = new DOMParser().parseFromString(await zip.file(opfPath).async('string'), 'text/xml');
+              const bt = oDoc.querySelector('title')?.textContent?.trim() || title;
+              const au = oDoc.querySelector('creator')?.textContent?.trim() || 'EPUB';
+              const manifest = {};
+              oDoc.querySelectorAll('manifest > item').forEach(it => manifest[it.getAttribute('id')] = it.getAttribute('href'));
+              const chapters = [];
+              for (const ref of Array.from(oDoc.querySelectorAll('spine > itemref'))) {
+                const href = manifest[ref.getAttribute('idref')];
+                if (!href) continue;
+                const full = opfDir + href.split('#')[0];
+                const f = zip.file(decodeURIComponent(full)) || zip.file(full);
+                if (!f) continue;
+                const hDoc = new DOMParser().parseFromString(await f.async('string'), 'text/html');
+                hDoc.querySelectorAll('script,style').forEach(n => n.remove());
+                const html = hDoc.body?.innerHTML?.trim();
+                if (html) chapters.push({ title: hDoc.querySelector('h1,h2,h3,title')?.textContent?.trim() || `فصل ${toFa(chapters.length + 1)}`, html });
+              }
+              if (!chapters.length) throw new Error('فصل قابل خواندنی پیدا نشد');
+              book = { id, title: bt, author: au, format: 'EPUB', dir: detectDir(chapters[0].html.replace(/<[^>]+>/g, ' ')), chapters };
+            } else if (ext === 'pdf') {
+              const buf = await file.arrayBuffer();
+              state.bookBlobs[id] = buf;
+              book = { id, title, author: 'PDF', format: 'PDF', dir: 'rtl', renderType: 'pdf', serializable: false, chapters: [{ title, html: '' }] };
+            } else if (ext === 'cbz') {
+              const buf = await file.arrayBuffer();
+              state.bookBlobs[id] = buf;
+              book = { id, title, author: 'کمیک CBZ', format: 'CBZ', dir: 'ltr', renderType: 'cbz', serializable: false, chapters: [{ title, html: '' }] };
+            } else if (['mobi', 'azw3', 'cbr'].includes(ext)) {
+              book = {
+                id, title, author: ext.toUpperCase(), format: ext.toUpperCase(), dir: 'rtl',
+                chapters: [{ title: 'نیاز به مبدل محلی', html: `<h1>فرمت ${esc(ext.toUpperCase())}</h1><p>برای خواندن کامل فرمت‌های اختصاصی فشرده (${esc(ext.toUpperCase())}) در نسخهٔ GitHub Pages می‌توانید ماژول‌های اختیاری WebAssembly مانند <code>foliate-js</code> یا <code>libunrar.wasm</code> را فعال کنید یا فایل را به EPUB/CBZ تبدیل نمایید.</p>` }]
+              };
+            } else {
+              throw new Error('فرمت پشتیبانی نمی‌شود');
+            }
+
+            if (book) {
+              state.books.unshift(book);
+              persistBooks();
+              renderLibrary();
+              openBook(book.id);
+              toast(`«${book.title}» اضافه شد`);
+            }
+          } catch (err) {
+            toast(`خطا در خواندن فایل: ${err.message}`);
+          }
+        }
+      }
+
+      // ==================== SHEETS & SELECTION ====================
+      function closeSheets() {
+        $('sheet-backdrop').classList.add('hidden');
+        $('sheet-text-settings').classList.add('hidden');
+        $('sheet-toc').classList.add('hidden');
+      }
+
+      function hideSelectionBar() {
+        $('selection-bar').classList.add('hidden');
+      }
+
+      function addNoteItem(type, quote = '', note = '') {
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book) return;
+        const ch = book.chapters[state.activeChapter];
+        state.notes.unshift({
+          id: 'n-' + Date.now(),
+          type,
+          bookId: book.id,
+          bookTitle: book.title,
+          chapterIndex: state.activeChapter,
+          chapterTitle: ch?.title || `فصل ${toFa(state.activeChapter + 1)}`,
+          quote, note,
+          scrollY: Math.round(window.scrollY || 0),
+          createdAt: new Date().toISOString()
+        });
+        save(K_NOTES, state.notes);
+        renderTocSheets();
+        toast(type === 'bookmark' ? 'نشانک ثبت شد' : type === 'highlight' ? 'هایلایت ذخیره شد' : 'یادداشت ذخیره شد');
+      }
+
+      function downloadFile(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      // ==================== EVENTS ====================
+      document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setNav(b.dataset.nav)));
+      document.querySelectorAll('[data-close-sheets]').forEach(b => b.addEventListener('click', closeSheets));
+      $('sheet-backdrop').addEventListener('click', closeSheets);
+
+      $('lib-search-input').addEventListener('input', renderLibrary);
+      $('file-input').addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
+
+      // Drag & drop
+      const dz = $('dropzone');
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drop-active'); }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+      dz.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
+
+      // Reader Controls
+      $('btn-reader-back').addEventListener('click', closeReader);
+      $('btn-open-text-settings').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-text-settings').classList.remove('hidden'); });
+      $('btn-open-toc').addEventListener('click', () => { closeSheets(); $('sheet-backdrop').classList.remove('hidden'); $('sheet-toc').classList.remove('hidden'); renderTocSheets(); });
+      $('btn-reader-bookmark').addEventListener('click', () => addNoteItem('bookmark'));
+
+      $('btn-prev-ch').addEventListener('click', () => { if (state.activeChapter > 0) { state.activeChapter--; renderChapter(); } });
+      $('btn-next-ch').addEventListener('click', () => {
+        const b = state.books.find(x => x.id === state.activeBookId);
+        if (b && state.activeChapter < b.chapters.length - 1) { state.activeChapter++; renderChapter(); }
+      });
+
+      window.addEventListener('scroll', () => {
+        if (state.activeBookId) { state.lastActiveTs = Date.now(); updateReaderProgress(); }
+      }, { passive: true });
+
+      // TOC Tabs
+      document.querySelectorAll('.ttab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.ttab;
+          document.querySelectorAll('.ttab-btn').forEach(b => b.classList.toggle('btn-primary', b.dataset.ttab === t));
+          ['chapters', 'bookmarks', 'highlights', 'search'].forEach(k => $(`ttab-${k}`).classList.toggle('hidden', k !== t));
+        });
+      });
+
+      $('btn-book-search').addEventListener('click', () => {
+        const q = $('book-search-q').value.trim().toLowerCase();
+        const out = $('book-search-res');
+        const book = state.books.find(b => b.id === state.activeBookId);
+        out.innerHTML = '';
+        if (!q || !book) return;
+        const hits = [];
+        book.chapters.forEach((c, i) => {
+          const plain = (c.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          const idx = plain.toLowerCase().indexOf(q);
+          if (idx !== -1) hits.push({ i, title: c.title, snip: plain.slice(Math.max(0, idx - 30), idx + q.length + 50) });
+        });
+        if (!hits.length) { out.innerHTML = '<p class="muted text-center py-4">موردی یافت نشد.</p>'; return; }
+        hits.forEach(h => {
+          const btn = document.createElement('button');
+          btn.className = 'w-full text-start soft border rounded-xl p-2.5 space-y-1 hover:opacity-85';
+          btn.innerHTML = `<div class="font-semibold">${esc(h.title)}</div><p class="muted leading-relaxed">...${esc(h.snip)}...</p>`;
+          btn.addEventListener('click', () => { state.activeChapter = h.i; renderChapter(); closeSheets(); });
+          out.appendChild(btn);
+        });
+      });
+
+      // Selection Highlight / Note Toolbar
+      $('reader-prose').addEventListener('mouseup', () => {
+        const sel = window.getSelection();
+        const txt = sel ? sel.toString().trim() : '';
+        if (!txt) { hideSelectionBar(); return; }
+        state.pendingQuote = txt;
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        const bar = $('selection-bar');
+        bar.style.top = `${Math.max(60, rect.top - 48)}px`;
+        bar.style.left = `${Math.min(window.innerWidth - 200, Math.max(12, rect.left + rect.width / 2 - 90))}px`;
+        bar.classList.remove('hidden');
+      });
+
+      $('sel-highlight').addEventListener('click', () => {
+        if (state.pendingQuote) addNoteItem('highlight', state.pendingQuote);
+        hideSelectionBar(); window.getSelection()?.removeAllRanges();
+      });
+      $('sel-note').addEventListener('click', () => {
+        hideSelectionBar();
+        $('modal-note-quote').textContent = state.pendingQuote;
+        $('modal-note-text').value = '';
+        $('modal-note').classList.remove('hidden');
+      });
+      $('sel-copy').addEventListener('click', () => {
+        const txt = state.pendingQuote;
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+        else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+        hideSelectionBar(); toast('کپی شد');
+      });
+      $('btn-cancel-note').addEventListener('click', () => $('modal-note').classList.add('hidden'));
+      $('btn-confirm-note').addEventListener('click', () => {
+        addNoteItem('note', state.pendingQuote, $('modal-note-text').value.trim());
+        $('modal-note').classList.add('hidden');
+        window.getSelection()?.removeAllRanges();
+      });
+
+      // Settings Controls
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+        state.prefs.theme = b.dataset.setTheme;
+        $('custom-theme-global').classList.add('hidden');
+        applyPrefs();
+      }));
+      $('btn-open-custom-theme-global').addEventListener('click', () => {
+        state.prefs.theme = 'custom';
+        $('custom-theme-global').classList.toggle('hidden');
+        applyPrefs();
+      });
+      ['g-custom-bg', 'g-custom-fg', 'g-custom-ac'].forEach(id => {
+        $(id).addEventListener('input', () => {
+          state.prefs.theme = 'custom';
+          state.prefs.customBg = $('g-custom-bg').value;
+          state.prefs.customFg = $('g-custom-fg').value;
+          state.prefs.customAc = $('g-custom-ac').value;
+          applyPrefs();
+        });
+      });
+
+      $('btn-font-dec').addEventListener('click', () => { state.prefs.fontSize = Math.max(12, state.prefs.fontSize - 1); applyPrefs(); });
+      $('btn-font-inc').addEventListener('click', () => { state.prefs.fontSize = Math.min(42, state.prefs.fontSize + 1); applyPrefs(); });
+      $('reader-font-select').addEventListener('change', e => { state.prefs.fontFamily = e.target.value; applyPrefs(); });
+      $('rng-weight').addEventListener('input', e => { state.prefs.fontWeight = Number(e.target.value); applyPrefs(); });
+      $('rng-margin').addEventListener('input', e => { state.prefs.marginX = Number(e.target.value); applyPrefs(); });
+      $('rng-lh').addEventListener('input', e => { state.prefs.lineHeight = Number(e.target.value); applyPrefs(); });
+
+      document.querySelectorAll('.dir-btn').forEach(b => b.addEventListener('click', () => { state.prefs.direction = b.dataset.dir; applyPrefs(); }));
+      document.querySelectorAll('.align-btn').forEach(b => b.addEventListener('click', () => { state.prefs.textAlign = b.dataset.align; applyPrefs(); }));
+
+      $('btn-reset-layout').addEventListener('click', () => {
+        Object.assign(state.prefs, { fontSize: 19, fontWeight: 400, lineHeight: 1.95, marginX: 36, textAlign: 'justify' });
+        applyPrefs(); toast('چیدمان بازنشانی شد');
+      });
+
+      $('custom-font-input').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        try {
+          const name = 'Custom_' + Date.now();
+          const face = new FontFace(name, await f.arrayBuffer());
+          await face.load();
+          document.fonts.add(face);
+          const opt = document.createElement('option');
+          opt.value = `'${name}', sans-serif`;
+          opt.textContent = f.name.replace(/\.[^.]+$/, '');
+          $('reader-font-select').appendChild(opt);
+          state.prefs.fontFamily = opt.value;
+          applyPrefs(); toast('فونت جدید اضافه شد');
+        } catch { toast('خطا در بارگذاری فونت'); }
+      });
+
+      // Stats Controls
+      $('btn-goal-minus').addEventListener('click', () => { state.stats.dailyGoal = Math.max(5, state.stats.dailyGoal - 5); save(K_STATS, state.stats); renderStats(); });
+      $('btn-goal-plus').addEventListener('click', () => { state.stats.dailyGoal = Math.min(300, state.stats.dailyGoal + 5); save(K_STATS, state.stats); renderStats(); });
+      $('btn-paper-minus').addEventListener('click', () => { state.paperMinutes = Math.max(5, state.paperMinutes - 5); renderStats(); });
+      $('btn-paper-plus').addEventListener('click', () => { state.paperMinutes = Math.min(240, state.paperMinutes + 5); renderStats(); });
+      $('btn-paper-submit').addEventListener('click', () => {
+        const k = todayKey();
+        state.stats.days[k] = (state.stats.days[k] || 0) + state.paperMinutes;
+        save(K_STATS, state.stats); renderStats(); toast('زمان مطالعه ثبت شد');
+      });
+      $('btn-clear-stats').addEventListener('click', () => {
+        state.stats.days = {}; save(K_STATS, state.stats); renderStats(); toast('آمار پاک شد');
+      });
+
+      // Backup & Export
+      $('btn-backup-export').addEventListener('click', () => {
+        const payload = { version: 2, exportedAt: new Date().toISOString(), prefs: state.prefs, notes: state.notes, progress: state.progress, stats: state.stats };
+        downloadFile(JSON.stringify(payload, null, 2), 'noorreader-backup.json', 'application/json');
+        toast('فایل پشتیبان دانلود شد');
+      });
+      $('backup-input').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        try {
+          const data = JSON.parse(await f.text());
+          if (data.prefs) state.prefs = { ...DEFAULT_PREFS, ...data.prefs };
+          if (Array.isArray(data.notes)) state.notes = data.notes;
+          if (data.progress) state.progress = data.progress;
+          if (data.stats) state.stats = data.stats;
+          save(K_PREFS, state.prefs); save(K_NOTES, state.notes); save(K_PROG, state.progress); save(K_STATS, state.stats);
+          applyPrefs(); renderStats(); renderAllNotes();
+          toast('پشتیبان با موفقیت بازیابی شد');
+        } catch { toast('فایل پشتیبان معتبر نیست'); }
+        e.target.value = '';
+      });
+
+      $('btn-export-md').addEventListener('click', () => {
+        const lines = ['# هایلایت‌ها و یادداشت‌های نورخوان\n'];
+        state.notes.forEach(n => {
+          lines.push(`## ${n.bookTitle} — ${n.chapterTitle}`);
+          if (n.quote) lines.push(`> ${n.quote}`);
+          if (n.note) lines.push(n.note);
+          lines.push('');
+        });
+        downloadFile(lines.join('\n'), 'noorreader-notes.md', 'text/markdown;charset=utf-8');
+        toast('خروجی یادداشت‌ها دانلود شد');
+      });
+
+      // Init
+      restoreLocalBooks();
+      applyPrefs();
+      setNav('library');
+      document.querySelector('[data-ttab="chapters"]').classList.add('btn-primary');
+      if (window.lucide) lucide.createIcons();
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
