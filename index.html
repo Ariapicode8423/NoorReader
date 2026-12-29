@@ -736,6 +736,32 @@
     </div>
   </div>
 
+  <!-- Edit Book Metadata Modal -->
+  <div id="modal-edit-book" class="hidden fixed inset-0 z-50 sheet-backdrop flex items-center justify-center p-4">
+    <div class="card border rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold">ویرایش مشخصات کتاب</h3>
+        <button id="btn-close-edit-book" class="p-1.5 rounded-full hover:bg-black/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div class="space-y-1">
+          <label for="edit-book-title" class="muted font-medium block">نام کتاب</label>
+          <input id="edit-book-title" type="text" placeholder="نام کتاب..." class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" />
+        </div>
+        <div class="space-y-1">
+          <label for="edit-book-author" class="muted font-medium block">نام نویسنده</label>
+          <input id="edit-book-author" type="text" placeholder="نام نویسنده..." class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btn-cancel-edit-book" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
+        <button id="btn-save-edit-book" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold">ذخیره</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Note Dialog Modal (No browser prompt!) -->
   <div id="modal-note" class="hidden fixed inset-0 z-50 sheet-backdrop flex items-center justify-center p-4">
     <div class="card border rounded-3xl max-w-md w-full p-5 space-y-3.5 shadow-2xl">
@@ -1061,6 +1087,7 @@
         totalPages: 1,
         pendingQuote: '',
         targetCoverBookId: null,
+        editBookId: null,
         readingTimer: null,
         lastActiveTs: Date.now()
       };
@@ -1212,6 +1239,9 @@
               <div class="relative z-10 p-3 flex items-center justify-between gap-1">
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full card border backdrop-blur-sm">${esc(book.format)}</span>
                 <div class="flex items-center gap-1">
+                  <button data-edit-book="${esc(book.id)}" class="p-1.5 rounded-full card border hover:opacity-80 muted" title="ویرایش مشخصات کتاب">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
                   <button data-pick-cover="${esc(book.id)}" class="p-1.5 rounded-full card border hover:opacity-80 muted" title="انتخاب جلد از گالری">
                     <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
                   </button>
@@ -1265,6 +1295,15 @@
             });
           }
           card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-edit-book]')) {
+              e.stopPropagation();
+              state.editBookId = book.id;
+              $('edit-book-title').value = book.title || '';
+              $('edit-book-author').value = book.author || '';
+              $('modal-edit-book').classList.remove('hidden');
+              if (window.lucide) lucide.createIcons();
+              return;
+            }
             if (e.target.closest('[data-pick-cover]')) {
               e.stopPropagation();
               state.targetCoverBookId = book.id;
@@ -2078,6 +2117,31 @@
         else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
         hideSelectionBar(); toast('کپی شد');
       });
+      function closeEditBookModal() {
+        $('modal-edit-book').classList.add('hidden');
+        state.editBookId = null;
+      }
+      $('btn-close-edit-book').addEventListener('click', closeEditBookModal);
+      $('btn-cancel-edit-book').addEventListener('click', closeEditBookModal);
+      $('btn-save-edit-book').addEventListener('click', () => {
+        const book = state.books.find(b => b.id === state.editBookId);
+        if (!book) { closeEditBookModal(); return; }
+        const newTitle = $('edit-book-title').value.trim();
+        const newAuthor = $('edit-book-author').value.trim();
+        if (!newTitle) { toast('نام کتاب نمی‌تواند خالی باشد'); return; }
+        const titleChanged = book.title !== newTitle || book.author !== newAuthor;
+        book.title = newTitle;
+        book.author = newAuthor;
+        if (titleChanged) book._coverAttempted = false;
+        // Keep notes/highlights bookTitle in sync
+        state.notes.forEach(n => { if (n.bookId === book.id) n.bookTitle = newTitle; });
+        save(K_NOTES, state.notes);
+        persistBooks();
+        closeEditBookModal();
+        renderLibrary();
+        toast('مشخصات کتاب ذخیره شد');
+      });
+
       $('btn-cancel-note').addEventListener('click', () => $('modal-note').classList.add('hidden'));
       $('btn-confirm-note').addEventListener('click', () => {
         addNoteItem('note', state.pendingQuote, $('modal-note-text').value.trim());
