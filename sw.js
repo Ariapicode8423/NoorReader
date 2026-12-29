@@ -1,4 +1,4 @@
-const CACHE_NAME = 'noorreader-v8';
+const CACHE_NAME = 'noorreader-v9';
 const ASSETS = ['/EBook/', '/EBook/index.html', '/EBook/manifest.json', '/EBook/icons/icon-192.png', '/EBook/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -17,6 +17,20 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const isPage = e.request.mode === 'navigate' || e.request.url.endsWith('/index.html') || e.request.url.endsWith('/EBook/');
+  if (isPage) {
+    // Network-first for HTML so updates appear immediately on first refresh
+    e.respondWith(
+      fetch(e.request).then((resp) => {
+        if (resp && resp.status === 200) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+        }
+        return resp;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then((cached) =>
       cached ||
