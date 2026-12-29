@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نورخوان — کتابخوان ساده و مدرن</title>
   <meta name="theme-color" content="#f5efe2" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
   <link rel="manifest" href="/EBook/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/EBook/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/EBook/icons/icon-192.png" />
@@ -446,6 +446,17 @@
           </div>
         </div>
 
+        <!-- Auto Cover Fetch Toggle -->
+        <div class="card border rounded-3xl p-5 flex items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-sm font-bold">دریافت خودکار جلد کتاب</h2>
+            <p class="text-xs muted leading-relaxed">اگر کتاب کاور نداشته باشد، فقط عنوان کتاب برای یافتن جلد منطبق به Google Books و Open Library ارسال می‌شود.</p>
+          </div>
+          <label class="inline-flex items-center cursor-pointer shrink-0">
+            <input id="toggle-auto-cover" type="checkbox" class="w-4 h-4 accent-current cursor-pointer" />
+          </label>
+        </div>
+
         <!-- Privacy / GitHub -->
         <div class="card border rounded-3xl p-5 space-y-2.5">
           <h2 class="text-sm font-bold">حریم خصوصی و میزبانی در گیت‌هاب</h2>
@@ -784,6 +795,58 @@
         return clean;
       }
 
+      const ALLOWED_COVER_HOSTS = ['covers.openlibrary.org', 'books.google.com', 'books.googleusercontent.com', 'lh3.googleusercontent.com'];
+
+      function isSafeCoverUrl(url) {
+        try {
+          const u = new URL(String(url || ''));
+          return u.protocol === 'https:' && ALLOWED_COVER_HOSTS.some(h => u.hostname === h || u.hostname.endsWith('.' + h));
+        } catch {
+          return false;
+        }
+      }
+
+      async function fetchBookCover(title, author = '', skipUrls = []) {
+        if (!state.prefs.autoFetchCovers) return null;
+        const cleanTitle = String(title || '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        if (cleanTitle.length < 2) return null;
+        const cleanAuthor = String(author || '').replace(/^(فایل متنی|Markdown|HTML|PDF|Word|OpenDocument|RTF|EPUB|FB2|کمیک CBZ)$/i, '').trim();
+
+        // 1. Try Google Books API (great for Persian, Arabic & Latin)
+        try {
+          const q = cleanAuthor ? `intitle:${cleanTitle}+inauthor:${cleanAuthor}` : `intitle:${cleanTitle}`;
+          const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=3`);
+          if (res.ok) {
+            const data = await res.json();
+            const items = Array.isArray(data?.items) ? data.items : [];
+            for (const item of items) {
+              const rawThumb = item?.volumeInfo?.imageLinks?.thumbnail || item?.volumeInfo?.imageLinks?.smallThumbnail || '';
+              const httpsThumb = rawThumb.replace(/^http:\/\//i, 'https://');
+              if (isSafeCoverUrl(httpsThumb) && !skipUrls.includes(httpsThumb)) return httpsThumb;
+            }
+          }
+        } catch {}
+
+        // 2. Fallback: Open Library Search API
+        try {
+          const params = new URLSearchParams({ title: cleanTitle, limit: '3' });
+          if (cleanAuthor) params.set('author', cleanAuthor);
+          const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`);
+          if (res.ok) {
+            const data = await res.json();
+            const docs = Array.isArray(data?.docs) ? data.docs : [];
+            for (const doc of docs) {
+              if (doc?.cover_i) {
+                const url = `https://covers.openlibrary.org/b/id/${encodeURIComponent(doc.cover_i)}-M.jpg`;
+                if (isSafeCoverUrl(url) && !skipUrls.includes(url)) return url;
+              }
+            }
+          }
+        } catch {}
+
+        return null;
+      }
+
       function stripDangerousKeys(obj) {
         if (!obj || typeof obj !== 'object') return obj;
         if (Array.isArray(obj)) return obj.map(stripDangerousKeys);
@@ -807,7 +870,8 @@
         lineHeight: 1.95,
         marginX: 36,
         textAlign: 'justify',
-        direction: 'rtl'
+        direction: 'rtl',
+        autoFetchCovers: true
       };
 
       const state = {
@@ -847,7 +911,7 @@
       }
       function persistBooks() {
         // Persist text/html books only (PDF/CBZ binary blobs stay in memory for the session)
-        const serializable = state.books.filter(b => b.serializable !== false);
+        const serializable = state.books.filter(b => b.serializable !== false).map(({ _triedCovers, ...rest }) => rest);
         save(K_BOOKS, serializable);
       }
 
@@ -888,6 +952,7 @@
         $('g-custom-bg').value = p.customBg;
         $('g-custom-fg').value = p.customFg;
         $('g-custom-ac').value = p.customAc;
+        const autoCov = $('toggle-auto-cover'); if (autoCov) autoCov.checked = !!p.autoFetchCovers;
 
         document.querySelectorAll('.theme-btn').forEach(b => {
           const active = b.dataset.setTheme === p.theme || (b.id === 'btn-open-custom-theme-global' && p.theme === 'custom');
@@ -961,17 +1026,23 @@
           const card = document.createElement('div');
           card.className = 'card border rounded-2xl overflow-hidden flex flex-col cursor-pointer hover:opacity-95 transition';
           card.innerHTML = `
-            <div class="aspect-[3/4] soft p-4 flex flex-col justify-between relative border-b" style="border-color: var(--border)">
-              <div class="flex items-center justify-between">
-                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full card border">${esc(book.format)}</span>
-                <button data-del-book="${esc(book.id)}" class="p-1.5 rounded-full hover:bg-black/10 muted" title="حذف">
+            <div class="aspect-[3/4] soft flex flex-col justify-between relative border-b overflow-hidden" style="border-color: var(--border)">
+              ${book.coverUrl && isSafeCoverUrl(book.coverUrl) ? `<img data-cover-img="${esc(book.id)}" src="${esc(book.coverUrl)}" alt="${esc(book.title)}" loading="lazy" class="absolute inset-0 w-full h-full object-cover" />` : ''}
+              <div class="relative z-10 p-3 flex items-center justify-between">
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full card border backdrop-blur-sm">${esc(book.format)}</span>
+                <button data-del-book="${esc(book.id)}" class="p-1.5 rounded-full card border hover:opacity-80 muted" title="حذف">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
-              <div class="space-y-1">
-                <h3 class="font-bold text-sm leading-snug line-clamp-3">${esc(book.title)}</h3>
-                <p class="text-[11px] muted truncate">${esc(book.author || 'کتاب محلی')}</p>
-              </div>
+              ${book.coverUrl && isSafeCoverUrl(book.coverUrl)
+                ? `<div class="relative z-10 p-3 pt-6 bg-gradient-to-t from-black/75 via-black/40 to-transparent text-white">
+                    <h3 class="font-bold text-xs leading-snug line-clamp-2">${esc(book.title)}</h3>
+                  </div>`
+                : `<div class="p-4 pt-0 space-y-1">
+                    <h3 class="font-bold text-sm leading-snug line-clamp-3">${esc(book.title)}</h3>
+                    <p class="text-[11px] muted truncate">${esc(book.author || 'کتاب محلی')}</p>
+                  </div>`
+              }
             </div>
             <div class="px-3.5 py-2.5 space-y-1.5">
               <div class="flex justify-between text-[10px] muted">
@@ -983,6 +1054,29 @@
               </div>
             </div>
           `;
+          const coverImg = card.querySelector('[data-cover-img]');
+          if (coverImg) {
+            coverImg.addEventListener('error', () => {
+              const failedUrl = book.coverUrl;
+              if (!book._triedCovers) book._triedCovers = [];
+              if (failedUrl && !book._triedCovers.includes(failedUrl)) book._triedCovers.push(failedUrl);
+              book.coverUrl = null;
+              persistBooks();
+              if (state.prefs.autoFetchCovers && book._triedCovers.length < 3) {
+                fetchBookCover(book.title, book.author, book._triedCovers).then(nextUrl => {
+                  if (nextUrl) {
+                    book.coverUrl = nextUrl;
+                    persistBooks();
+                    renderLibrary();
+                  } else {
+                    renderLibrary();
+                  }
+                });
+              } else {
+                renderLibrary();
+              }
+            });
+          }
           card.addEventListener('click', (e) => {
             if (e.target.closest('[data-del-book]')) {
               e.stopPropagation();
@@ -1330,6 +1424,15 @@
               renderLibrary();
               openBook(book.id);
               toast(`«${book.title}» اضافه شد`);
+              if (!book.coverUrl && state.prefs.autoFetchCovers) {
+                fetchBookCover(book.title, book.author).then(url => {
+                  if (url) {
+                    book.coverUrl = url;
+                    persistBooks();
+                    renderLibrary();
+                  }
+                });
+              }
             }
           } catch (err) {
             toast(`خطا در خواندن فایل: ${err.message}`);
@@ -1504,6 +1607,8 @@
 
       document.querySelectorAll('.dir-btn').forEach(b => b.addEventListener('click', () => { state.prefs.direction = b.dataset.dir; applyPrefs(); }));
       document.querySelectorAll('.align-btn').forEach(b => b.addEventListener('click', () => { state.prefs.textAlign = b.dataset.align; applyPrefs(); }));
+
+      $('toggle-auto-cover').addEventListener('change', e => { state.prefs.autoFetchCovers = !!e.target.checked; save(K_PREFS, state.prefs); toast(state.prefs.autoFetchCovers ? 'دریافت خودکار جلد فعال شد' : 'دریافت خودکار جلد خاموش شد'); });
 
       $('btn-reset-layout').addEventListener('click', () => {
         Object.assign(state.prefs, { fontSize: 19, fontWeight: 400, lineHeight: 1.95, marginX: 36, textAlign: 'justify' });
