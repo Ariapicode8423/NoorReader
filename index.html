@@ -225,7 +225,7 @@
       max-width: none !important;
       padding-left: 0 !important;
       padding-right: 0 !important;
-      margin: 0 !important;
+      margin: 0;
       column-gap: 48px;
       column-fill: auto;
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1479,16 +1479,20 @@
         $('tap-next').classList.toggle('hidden', !isPaged);
 
         if (isPaged) {
-          main.className = 'flex-1 pt-4 pb-16';
+          main.className = 'flex-1 pt-5 pb-16';
           vp.className = 'paged-viewport';
+          const maxSide = Math.max(24, Math.floor(window.innerWidth * 0.25));
+          const margin = Math.max(20, Math.min(state.prefs.marginX, maxSide));
+          const pageW = Math.max(220, window.innerWidth - margin * 2);
+          vp.style.width = pageW + 'px';
+          vp.style.marginLeft = 'auto';
+          vp.style.marginRight = 'auto';
           prose.classList.add('is-paged');
-          const margin = Math.min(state.prefs.marginX, Math.max(16, Math.floor(window.innerWidth * 0.12)));
-          const pageW = Math.max(240, window.innerWidth - margin * 2);
           prose.style.width = pageW + 'px';
           prose.style.columnWidth = pageW + 'px';
           prose.style.columnGap = '48px';
-          prose.style.marginLeft = margin + 'px';
-          prose.style.marginRight = margin + 'px';
+          prose.style.marginLeft = '0';
+          prose.style.marginRight = '0';
 
           const step = pageW + 48;
           const totalW = prose.scrollWidth;
@@ -1501,6 +1505,9 @@
         } else {
           main.className = 'flex-1 py-8 sm:py-12 pb-24';
           vp.className = '';
+          vp.style.width = '';
+          vp.style.marginLeft = '';
+          vp.style.marginRight = '';
           prose.classList.remove('is-paged');
           prose.style.width = '';
           prose.style.columnWidth = '';
