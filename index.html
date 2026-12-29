@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نورخوان — کتابخوان ساده و مدرن</title>
   <meta name="theme-color" content="#f5efe2" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' data: blob: https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' data: blob: https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com https://api.mymemory.translated.net https://generativelanguage.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -494,6 +494,16 @@
           </label>
         </div>
 
+        <!-- Translation API Key (Local-Only, Excluded from Backups) -->
+        <div class="card border rounded-3xl p-5 space-y-2.5">
+          <h2 class="text-sm font-bold">کلید API ترجمه (اختیاری — Gemini)</h2>
+          <p class="text-xs muted leading-relaxed">برای ترجمه باکیفیت کتاب‌ها با موتور Gemini می‌توانید کلید API شخصی خود را وارد کنید. این کلید فقط در همین مرورگر ذخیره می‌شود و داخل فایل پشتیبان هم قرار نمی‌گیرد.</p>
+          <div class="flex gap-2">
+            <input id="settings-gemini-key" type="password" placeholder="AIza..." class="flex-1 soft border rounded-xl px-3 py-2 text-xs outline-none" dir="ltr" />
+            <button id="btn-save-gemini-key" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold hover:opacity-90 transition">ذخیره</button>
+          </div>
+        </div>
+
         <!-- Privacy / GitHub -->
         <div class="card border rounded-3xl p-5 space-y-2.5">
           <h2 class="text-sm font-bold">حریم خصوصی و میزبانی در گیت‌هاب</h2>
@@ -544,6 +554,13 @@
           <button id="btn-run-ocr" class="hidden px-2.5 py-1.5 rounded-full soft border hover:opacity-85 transition text-[11px] font-semibold flex items-center gap-1" title="تبدیل به کتاب تایپی (OCR)">
             <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>
             <span>OCR</span>
+          </button>
+          <button id="btn-open-translate" class="hidden px-2 py-1.5 rounded-full soft border hover:opacity-85 transition text-[11px] font-semibold flex items-center gap-1" title="ترجمه کتاب">
+            <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">ترجمه</span>
+          </button>
+          <button id="btn-restore-orig" class="hidden px-2 py-1.5 rounded-full btn-primary hover:opacity-90 transition text-[11px] font-semibold" title="نمایش متن اصلی">
+            متن اصلی
           </button>
           <button id="btn-open-toc" class="p-2 rounded-full hover:bg-black/5 transition" title="فهرست و جست‌وجو">
             <i data-lucide="list" class="w-4 h-4"></i>
@@ -844,6 +861,82 @@
     <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
     <span id="ocr-mini-text" class="truncate max-w-[200px]">در حال OCR...</span>
     <span id="ocr-mini-pct" class="font-mono muted shrink-0">۰٪</span>
+  </button>
+
+  <!-- Translate Book Modal -->
+  <div id="modal-translate" class="hidden fixed inset-0 z-50 sheet-backdrop flex items-center justify-center p-4">
+    <div class="card border rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold flex items-center gap-2">
+          <i data-lucide="languages" class="w-4 h-4"></i>
+          ترجمه کتاب
+        </h3>
+        <button id="btn-close-tr" class="p-1.5 rounded-full hover:bg-black/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="tr-setup-view" class="space-y-3 text-xs">
+        <p class="muted leading-relaxed">
+          متن کتاب با انتخاب شما از طریق سرویس رایگان <strong>MyMemory</strong> یا کلید شخصی <strong>Gemini API</strong> ترجمه و به‌عنوان یک کتاب جدید در کتابخانه ذخیره می‌شود.
+        </p>
+        <div class="space-y-1">
+          <label for="tr-engine" class="font-medium muted block">موتور ترجمه</label>
+          <select id="tr-engine" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none">
+            <option value="mymemory">MyMemory (رایگان · بدون کلید API)</option>
+            <option value="gemini">Gemini API (با کیفیت بالا · کلید شخصی)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="tr-target-lang" class="font-medium muted block">زبان مقصد</label>
+          <select id="tr-target-lang" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none">
+            <option value="fa">فارسی (fa)</option>
+            <option value="en">انگلیسی (en)</option>
+            <option value="ar">عربی (ar)</option>
+            <option value="de">آلمانی (de)</option>
+            <option value="fr">فرانسوی (fr)</option>
+            <option value="tr">ترکی (tr)</option>
+            <option value="ru">روسی (ru)</option>
+            <option value="es">اسپانیایی (es)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="tr-scope" class="font-medium muted block">محدوده ترجمه</label>
+          <select id="tr-scope" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none">
+            <option value="instant">ترجمه آنی (همین صفحه در لحظه)</option>
+            <option value="book">ترجمه کل کتاب (ذخیره به‌عنوان کتاب جدید)</option>
+            <option value="chapter">ذخیره همین فصل به‌عنوان کتاب جدید</option>
+          </select>
+        </div>
+        <div id="tr-key-hint" class="hidden space-y-1">
+          <label for="tr-modal-api-key" class="font-medium muted block">کلید Gemini API (فقط در دستگاه شما می‌ماند)</label>
+          <input id="tr-modal-api-key" type="password" placeholder="AIza..." class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" dir="ltr" />
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btn-cancel-tr" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
+          <button id="btn-start-tr" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold">شروع ترجمه</button>
+        </div>
+      </div>
+      <div id="tr-progress-view" class="hidden space-y-3 text-xs">
+        <p id="tr-status-text" class="font-medium">در حال آماده‌سازی ترجمه...</p>
+        <div class="w-full h-2 rounded-full soft overflow-hidden">
+          <div id="tr-progress-bar" class="h-full btn-primary transition-all duration-150" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <button id="btn-minimize-tr" class="btn-primary px-3 py-1.5 rounded-full text-[11px] font-semibold hover:opacity-90 transition">اجرا در پس‌زمینه</button>
+            <button id="btn-stop-tr" class="soft border px-3 py-1.5 rounded-full text-[11px] font-semibold hover:opacity-80 transition">توقف و ذخیره</button>
+          </div>
+          <p id="tr-progress-pct" class="text-[11px] muted font-mono">۰٪</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Background Translation Pill -->
+  <button id="tr-mini-pill" class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-40 card border rounded-full shadow-lg px-3.5 py-2 flex items-center gap-2.5 text-[11px] font-semibold hover:opacity-90 transition">
+    <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse shrink-0"></span>
+    <span id="tr-mini-text" class="truncate max-w-[200px]">در حال ترجمه...</span>
+    <span id="tr-mini-pct" class="font-mono muted shrink-0">۰٪</span>
   </button>
 
   <!-- Toast Container -->
@@ -1473,6 +1566,9 @@
 
         const canOcr = (book.renderType === 'pdf' || book.renderType === 'cbz' || book.renderType === 'image') && !!state.bookBlobs[book.id];
         $('btn-run-ocr').classList.toggle('hidden', !canOcr);
+        const canTranslate = !canOcr && Array.isArray(book.chapters) && book.chapters.length > 0;
+        $('btn-open-translate').classList.toggle('hidden', !canTranslate);
+        $('btn-restore-orig').classList.add('hidden');
         $('reader-ch-name').textContent = ch?.title || `فصل ${toFa(state.activeChapter + 1)}`;
         $('btn-prev-ch').disabled = state.activeChapter <= 0;
         $('btn-next-ch').disabled = state.activeChapter >= book.chapters.length - 1;
@@ -2120,6 +2216,235 @@
         }
       }
 
+      // ==================== FULL-BOOK TRANSLATION (MYMEMORY + GEMINI) ====================
+      const K_GEMINI_KEY = 'noor_gemini_key_local';
+      let isTrRunning = false;
+      let trCancelRequested = false;
+
+      const LANG_NAMES = {
+        fa: 'Persian (فارسی)',
+        en: 'English',
+        ar: 'Arabic (العربية)',
+        de: 'German',
+        fr: 'French',
+        tr: 'Turkish',
+        ru: 'Russian',
+        es: 'Spanish'
+      };
+
+      const LANG_LABELS_FA = {
+        fa: 'فارسی', en: 'انگلیسی', ar: 'عربی', de: 'آلمانی',
+        fr: 'فرانسوی', tr: 'ترکی', ru: 'روسی', es: 'اسپانیایی'
+      };
+
+      function getSavedGeminiKey() {
+        try { return localStorage.getItem(K_GEMINI_KEY) || ''; } catch { return ''; }
+      }
+      function saveGeminiKey(k) {
+        try {
+          if (k) localStorage.setItem(K_GEMINI_KEY, k.trim());
+          else localStorage.removeItem(K_GEMINI_KEY);
+        } catch {}
+      }
+
+      function openTranslateModal() {
+        if (isTrRunning) {
+          $('tr-setup-view').classList.add('hidden');
+          $('tr-progress-view').classList.remove('hidden');
+          $('tr-mini-pill').classList.add('hidden');
+        } else {
+          $('tr-setup-view').classList.remove('hidden');
+          $('tr-progress-view').classList.add('hidden');
+          $('tr-progress-bar').style.width = '0%';
+          $('tr-progress-pct').textContent = '۰٪';
+          $('tr-modal-api-key').value = getSavedGeminiKey();
+          $('tr-key-hint').classList.toggle('hidden', $('tr-engine').value !== 'gemini');
+        }
+        $('modal-translate').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function minimizeTrModal() {
+        $('modal-translate').classList.add('hidden');
+        if (isTrRunning) $('tr-mini-pill').classList.remove('hidden');
+      }
+
+      function closeTrModal() {
+        if (isTrRunning) { minimizeTrModal(); return; }
+        $('modal-translate').classList.add('hidden');
+        $('tr-mini-pill').classList.add('hidden');
+      }
+
+      function setTrProgress(msg, pct) {
+        const c = Math.max(0, Math.min(100, Math.round(pct)));
+        $('tr-status-text').textContent = msg;
+        $('tr-progress-bar').style.width = c + '%';
+        $('tr-progress-pct').textContent = toFa(c) + '٪';
+        $('tr-mini-text').textContent = msg;
+        $('tr-mini-pct').textContent = toFa(c) + '٪';
+      }
+
+      function splitTextChunks(text, maxLen = 450) {
+        const paras = String(text || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+        const chunks = [];
+        for (const p of paras) {
+          if (p.length <= maxLen) { chunks.push(p); continue; }
+          let rest = p;
+          while (rest.length > maxLen) {
+            let cut = rest.lastIndexOf(' ', maxLen);
+            if (cut < maxLen * 0.5) cut = maxLen;
+            chunks.push(rest.slice(0, cut).trim());
+            rest = rest.slice(cut).trim();
+          }
+          if (rest) chunks.push(rest);
+        }
+        return chunks;
+      }
+
+      async function translateViaMyMemory(chunk, srcLang, targetLang) {
+        const pair = `${srcLang || 'auto'}|${targetLang}`;
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(pair)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`خطای MyMemory (${res.status})`);
+        const data = await res.json();
+        const txt = data?.responseData?.translatedText;
+        if (!txt) throw new Error('پاسخ ترجمه خالی بود');
+        return String(txt).trim();
+      }
+
+      async function translateViaGemini(chunk, targetLang, apiKey) {
+        const targetName = LANG_NAMES[targetLang] || targetLang;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [{
+                text: `Translate the following book passage naturally and accurately into ${targetName}. Preserve paragraph breaks and literary tone. Output ONLY the translated text without notes or explanations:\n\n${chunk}`
+              }]
+            }]
+          })
+        });
+        if (!res.ok) throw new Error(`خطای Gemini API (${res.status})`);
+        const data = await res.json();
+        const out = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!out) throw new Error('پاسخ Gemini خالی بود');
+        return String(out).trim();
+      }
+
+      async function runBookTranslation() {
+        if (isTrRunning) { openTranslateModal(); return; }
+        const book = state.books.find(b => b.id === state.activeBookId);
+        if (!book) return;
+
+        const engine = $('tr-engine').value;
+        const targetLang = $('tr-target-lang').value;
+        const scope = $('tr-scope').value;
+        let apiKey = '';
+        if (engine === 'gemini') {
+          apiKey = $('tr-modal-api-key').value.trim();
+          if (!apiKey) { toast('لطفاً کلید Gemini API را وارد کنید'); return; }
+          saveGeminiKey(apiKey);
+          const sKey = $('settings-gemini-key'); if (sKey) sKey.value = apiKey;
+        }
+
+        const isInstant = scope === 'instant';
+        const chaptersToDo = (scope === 'chapter' || isInstant)
+          ? [book.chapters[state.activeChapter]].filter(Boolean)
+          : book.chapters;
+        if (!chaptersToDo.length) return;
+
+        isTrRunning = true;
+        trCancelRequested = false;
+        await acquireWakeLock();
+        $('tr-setup-view').classList.add('hidden');
+        $('tr-progress-view').classList.remove('hidden');
+
+        const translatedChapters = [];
+        try {
+          const sampleRaw = (chaptersToDo[0].html || '').replace(/<[^>]+>/g, ' ').trim();
+          const detectedSrc = detectDir(sampleRaw) === 'rtl'
+            ? (/[پچژگ]/.test(sampleRaw) ? 'fa' : 'ar')
+            : 'en';
+          const chunkMax = engine === 'gemini' ? 2400 : 420;
+
+          for (let ci = 0; ci < chaptersToDo.length; ci++) {
+            if (trCancelRequested) break;
+            const ch = chaptersToDo[ci];
+            const plain = (ch.html || '').replace(/<\/p>|<\/h[1-6]>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/\n{2,}/g, '\n').trim();
+            if (!plain) continue;
+            const chunks = splitTextChunks(plain, chunkMax);
+            const outParts = [];
+
+            for (let ki = 0; ki < chunks.length; ki++) {
+              if (trCancelRequested) break;
+              const overall = ((ci + ki / Math.max(1, chunks.length)) / chaptersToDo.length) * 100;
+              setTrProgress(`فصل ${toFa(ci + 1)} از ${toFa(chaptersToDo.length)} · بخش ${toFa(ki + 1)} از ${toFa(chunks.length)}`, overall);
+              const translated = engine === 'gemini'
+                ? await translateViaGemini(chunks[ki], targetLang, apiKey)
+                : await translateViaMyMemory(chunks[ki], detectedSrc, targetLang);
+              outParts.push(translated);
+              if (engine === 'mymemory') await new Promise(r => setTimeout(r, 320));
+            }
+
+            if (outParts.length) {
+              const titleTr = ch.title || `فصل ${toFa(ci + 1)}`;
+              translatedChapters.push({ title: titleTr, html: textToHtml(outParts.join('\n\n')) });
+            }
+          }
+
+          if (!translatedChapters.length) throw new Error('متنی برای ذخیره ترجمه وجود ندارد');
+
+          const newDir = ['fa', 'ar'].includes(targetLang) ? 'rtl' : 'ltr';
+          if (isInstant) {
+            const stage = $('reader-prose');
+            stage.setAttribute('dir', newDir);
+            stage.innerHTML = sanitizeHtml(translatedChapters[0].html);
+            $('btn-restore-orig').classList.remove('hidden');
+            isTrRunning = false;
+            $('tr-mini-pill').classList.add('hidden');
+            $('modal-translate').classList.add('hidden');
+            requestAnimationFrame(() => applyReadingModeLayout());
+            toast(`صفحه به ${LANG_LABELS_FA[targetLang] || targetLang} ترجمه شد`);
+            return;
+          }
+          const trBook = {
+            id: 'tr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            title: `${book.title} (${LANG_LABELS_FA[targetLang] || targetLang})`,
+            author: book.author || 'ترجمه‌شده',
+            format: 'TR',
+            dir: newDir,
+            coverUrl: book.coverUrl || null,
+            chapters: translatedChapters
+          };
+          state.books.unshift(trBook);
+          persistBooks();
+
+          const wasMin = $('modal-translate').classList.contains('hidden');
+          isTrRunning = false;
+          $('tr-mini-pill').classList.add('hidden');
+          $('modal-translate').classList.add('hidden');
+          if (state.activeNav === 'library' && !state.activeBookId) renderLibrary();
+          if (!wasMin) {
+            renderLibrary();
+            openBook(trBook.id);
+          }
+          toast(trCancelRequested
+            ? `ترجمه متوقف شد و ${toFa(translatedChapters.length)} فصل ذخیره شد`
+            : `ترجمه به ${LANG_LABELS_FA[targetLang] || targetLang} آماده است`);
+        } catch (err) {
+          isTrRunning = false;
+          $('tr-mini-pill').classList.add('hidden');
+          $('modal-translate').classList.add('hidden');
+          toast(`خطا در ترجمه: ${err.message}`);
+        } finally {
+          isTrRunning = false;
+          $('tr-mini-pill').classList.add('hidden');
+          await releaseWakeLock();
+        }
+      }
+
       // ==================== EVENTS ====================
       document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setNav(b.dataset.nav)));
       document.querySelectorAll('[data-close-sheets]').forEach(b => b.addEventListener('click', closeSheets));
@@ -2144,6 +2469,20 @@
       $('btn-close-ocr').addEventListener('click', closeOcrModal);
       $('btn-cancel-ocr').addEventListener('click', closeOcrModal);
       $('btn-start-ocr').addEventListener('click', runOcrConversion);
+      $('btn-open-translate').addEventListener('click', openTranslateModal);
+      $('btn-restore-orig').addEventListener('click', () => { renderChapter(); toast('متن اصلی بازگردانده شد'); });
+      $('btn-close-tr').addEventListener('click', closeTrModal);
+      $('btn-cancel-tr').addEventListener('click', closeTrModal);
+      $('btn-minimize-tr').addEventListener('click', minimizeTrModal);
+      $('tr-mini-pill').addEventListener('click', openTranslateModal);
+      $('btn-stop-tr').addEventListener('click', () => { trCancelRequested = true; $('tr-status-text').textContent = 'در حال توقف و ذخیره بخش‌های ترجمه‌شده...'; });
+      $('tr-engine').addEventListener('change', (e) => { $('tr-key-hint').classList.toggle('hidden', e.target.value !== 'gemini'); });
+      $('btn-start-tr').addEventListener('click', runBookTranslation);
+      $('settings-gemini-key').value = getSavedGeminiKey();
+      $('btn-save-gemini-key').addEventListener('click', () => {
+        saveGeminiKey($('settings-gemini-key').value);
+        toast($('settings-gemini-key').value.trim() ? 'کلید Gemini در همین دستگاه ذخیره شد' : 'کلید Gemini پاک شد');
+      });
       $('btn-minimize-ocr').addEventListener('click', minimizeOcrModal);
       $('ocr-mini-pill').addEventListener('click', openOcrModal);
       $('btn-stop-ocr').addEventListener('click', () => { ocrCancelRequested = true; $('ocr-status-text').textContent = 'در حال توقف و ذخیره صفحات پردازش‌شده...'; });
