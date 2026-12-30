@@ -817,6 +817,13 @@
           <label for="edit-book-author" class="muted font-medium block">نام نویسنده</label>
           <input id="edit-book-author" type="text" placeholder="نام نویسنده..." class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" />
         </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label for="edit-book-cover-url" class="muted font-medium">لینک تصویر جلد (HTTPS - اختیاری)</label>
+            <button id="btn-clear-cover-url" type="button" class="text-[10px] text-rose-600 hover:underline">حذف جلد</button>
+          </div>
+          <input id="edit-book-cover-url" type="url" placeholder="https://example.com/cover.jpg" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" dir="ltr" />
+        </div>
       </div>
       <div class="flex justify-end gap-2">
         <button id="btn-cancel-edit-book" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
@@ -1109,12 +1116,14 @@
         });
       }
 
-      function isSafeCoverUrl(url) {
-        const s = String(url || '');
+      function isSafeCoverUrl(url, allowAnyPublicHttps = false) {
+        const s = String(url || '').trim();
         if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(s)) return true;
         try {
           const u = new URL(s);
-          return u.protocol === 'https:' && ALLOWED_COVER_HOSTS.some(h => u.hostname === h || u.hostname.endsWith('.' + h));
+          if (u.protocol !== 'https:') return false;
+          if (allowAnyPublicHttps) return isSafePublicHttpsUrl(s).ok;
+          return ALLOWED_COVER_HOSTS.some(h => u.hostname === h || u.hostname.endsWith('.' + h));
         } catch {
           return false;
         }
@@ -1434,7 +1443,7 @@
           card.className = 'card border rounded-2xl overflow-hidden flex flex-col cursor-pointer hover:opacity-95 transition';
           card.innerHTML = `
             <div class="aspect-[3/4] soft flex flex-col justify-between relative border-b overflow-hidden" style="border-color: var(--border)">
-              ${book.coverUrl && isSafeCoverUrl(book.coverUrl) ? `<img data-cover-img="${esc(book.id)}" src="${esc(book.coverUrl)}" alt="${esc(book.title)}" loading="lazy" class="absolute inset-0 w-full h-full object-cover" />` : ''}
+              ${book.coverUrl && isSafeCoverUrl(book.coverUrl, !!book.coverFromUser) ? `<img data-cover-img="${esc(book.id)}" src="${esc(book.coverUrl)}" alt="${esc(book.title)}" loading="lazy" class="absolute inset-0 w-full h-full object-cover" />` : ''}
               <div class="relative z-10 p-3 flex items-center justify-between gap-1">
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full card border backdrop-blur-sm">${esc(book.format)}</span>
                 <div class="flex items-center gap-1">
@@ -1449,7 +1458,7 @@
                   </button>
                 </div>
               </div>
-              ${book.coverUrl && isSafeCoverUrl(book.coverUrl)
+              ${book.coverUrl && isSafeCoverUrl(book.coverUrl, !!book.coverFromUser)
                 ? `<div class="relative z-10 px-3 pb-3 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent text-white">
                     <h3 class="font-bold text-xs leading-snug line-clamp-2 drop-shadow-sm">${esc(book.title)}</h3>
                     <p class="text-[10px] text-white/80 truncate mt-0.5">${esc(book.author || '')}</p>
@@ -1499,6 +1508,7 @@
               state.editBookId = book.id;
               $('edit-book-title').value = book.title || '';
               $('edit-book-author').value = book.author || '';
+              $('edit-book-cover-url').value = (book.coverUrl && /^https:/i.test(book.coverUrl)) ? book.coverUrl : '';
               $('modal-edit-book').classList.remove('hidden');
               pushBackState('modal-edit');
               if (window.lucide) lucide.createIcons();
@@ -2806,6 +2816,18 @@
       }
       $('btn-close-edit-book').addEventListener('click', closeEditBookModal);
       $('btn-cancel-edit-book').addEventListener('click', closeEditBookModal);
+      $('btn-clear-cover-url').addEventListener('click', () => {
+        const book = state.books.find(b => b.id === state.editBookId);
+        if (book) {
+          book.coverUrl = null;
+          book.coverFromUser = false;
+          book._coverAttempted = true;
+          $('edit-book-cover-url').value = '';
+          persistBooks();
+          renderLibrary();
+          toast('جلد کتاب حذف شد');
+        }
+      });
       $('btn-save-edit-book').addEventListener('click', () => {
         const book = state.books.find(b => b.id === state.editBookId);
         if (!book) { closeEditBookModal(); return; }
@@ -2815,7 +2837,15 @@
         const titleChanged = book.title !== newTitle || book.author !== newAuthor;
         book.title = newTitle;
         book.author = newAuthor;
-        if (titleChanged) book._coverAttempted = false;
+        const rawCoverUrl = $('edit-book-cover-url').value.trim();
+        if (rawCoverUrl) {
+          const check = isSafePublicHttpsUrl(rawCoverUrl);
+          if (!check.ok) { toast(check.reason); return; }
+          book.coverUrl = check.url.href;
+          book.coverFromUser = true;
+        } else if (titleChanged && !book.coverFromUser) {
+          book._coverAttempted = false;
+        }
         // Keep notes/highlights bookTitle in sync
         state.notes.forEach(n => { if (n.bookId === book.id) n.bookTitle = newTitle; });
         save(K_NOTES, state.notes);
