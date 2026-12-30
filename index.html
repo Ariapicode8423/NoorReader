@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نورخوان — کتابخوان ساده و مدرن</title>
   <meta name="theme-color" content="#f5efe2" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' data: blob: https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://fonts.googleapis.com https://fonts.gstatic.com https://openlibrary.org https://www.googleapis.com https://api.mymemory.translated.net https://generativelanguage.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' data: blob: https:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -319,6 +319,9 @@
         </nav>
 
         <div class="flex items-center gap-1.5">
+          <button id="btn-open-url-modal" class="soft border p-1.5 rounded-full hover:opacity-80 transition" title="افزودن کتاب از لینک">
+            <i data-lucide="link" class="w-3.5 h-3.5"></i>
+          </button>
           <label for="file-input" class="cursor-pointer soft border px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 hover:opacity-80 transition">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             <span>افزودن کتاب</span>
@@ -359,11 +362,15 @@
               فایل کتاب خود را اینجا بکشید و رها کنید یا از دکمهٔ زیر انتخاب نمایید. همهٔ کتاب‌ها و یادداشت‌ها فقط روی دستگاه خودتان می‌مانند.
             </p>
           </div>
-          <div class="pt-1">
+          <div class="pt-1 flex flex-wrap items-center justify-center gap-2">
             <label for="file-input" class="cursor-pointer btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold hover:opacity-90 transition">
               <i data-lucide="upload" class="w-4 h-4"></i>
               <span>افزودن اولین کتاب</span>
             </label>
+            <button id="btn-empty-url-modal" class="soft border inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold hover:opacity-85 transition">
+              <i data-lucide="link" class="w-4 h-4"></i>
+              <span>افزودن از لینک</span>
+            </button>
           </div>
           <p class="text-[11px] muted pt-2">
             فرمت‌های پشتیبانی‌شده: EPUB · PDF · DOCX · TXT · MD · HTML · FB2 · RTF · ODT · CBZ
@@ -762,6 +769,32 @@
           <button id="btn-book-search" class="btn-primary px-3 rounded-xl text-xs font-semibold">بگرد</button>
         </div>
         <div id="book-search-res" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Book from URL Modal -->
+  <div id="modal-add-url" class="hidden fixed inset-0 z-50 sheet-backdrop flex items-center justify-center p-4">
+    <div class="card border rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold flex items-center gap-2">
+          <i data-lucide="link" class="w-4 h-4"></i>
+          افزودن کتاب از لینک
+        </h3>
+        <button id="btn-close-url-modal" class="p-1.5 rounded-full hover:bg-black/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <label for="book-url-input" class="muted font-medium block">لینک مستقیم فایل کتاب (HTTPS)</label>
+        <input id="book-url-input" type="url" placeholder="https://example.com/book.epub" class="w-full soft border rounded-xl px-3 py-2 text-xs outline-none" dir="ltr" />
+        <p class="text-[11px] muted leading-relaxed">
+          پشتیبانی از لینک‌های مستقیم <code>EPUB</code>، <code>PDF</code>، <code>DOCX</code>، <code>TXT</code>، <code>MD</code>، <code>HTML</code>، <code>FB2</code>، <code>RTF</code>، <code>ODT</code>، <code>CBZ</code> و تصاویر. اگر سایتی اجازه دانلود مستقیم ندهد (CORS)، فایل را دانلود و از دستگاه اضافه کنید.
+        </p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btn-cancel-url-modal" class="soft border px-4 py-2 rounded-full text-xs font-semibold">انصراف</button>
+        <button id="btn-fetch-url-book" class="btn-primary px-4 py-2 rounded-full text-xs font-semibold">دریافت و افزودن</button>
       </div>
     </div>
   </div>
@@ -1227,7 +1260,11 @@
           $('modal-note').classList.add('hidden');
           return;
         }
-        if (!$('modal-edit-book').classList.contains('hidden')) {
+        if (!$('modal-add-url').classList.contains('hidden')) {
+          closeUrlModal();
+          return;
+        }
+                if (!$('modal-edit-book').classList.contains('hidden')) {
           closeEditBookModal();
           return;
         }
@@ -2496,6 +2533,90 @@
         }
       }
 
+      // ==================== ADD BOOK FROM URL (HTTPS + SSRF GUARD) ====================
+      function isSafePublicHttpsUrl(raw) {
+        try {
+          const u = new URL(String(raw || '').trim());
+          if (u.protocol !== 'https:') return { ok: false, reason: 'فقط لینک‌های امن HTTPS پشتیبانی می‌شوند' };
+          const h = u.hostname.toLowerCase();
+          if (
+            h === 'localhost' || h.endsWith('.local') || h === '::1' || h === '[::1]' ||
+            /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) ||
+            /^169\.254\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+            /^0\./.test(h)
+          ) {
+            return { ok: false, reason: 'دسترسی به آدرس‌های محلی و داخلی مجاز نیست' };
+          }
+          return { ok: true, url: u };
+        } catch {
+          return { ok: false, reason: 'لینک واردشده معتبر نیست' };
+        }
+      }
+
+      function openUrlModal() {
+        $('book-url-input').value = '';
+        $('modal-add-url').classList.remove('hidden');
+        pushBackState('modal-url');
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => $('book-url-input').focus(), 80);
+      }
+
+      function closeUrlModal() {
+        $('modal-add-url').classList.add('hidden');
+      }
+
+      function inferFilenameFromUrl(u, contentType) {
+        let name = '';
+        try {
+          const seg = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+          if (seg && seg.includes('.')) name = seg;
+        } catch {}
+        if (!name) {
+          const ct = String(contentType || '').toLowerCase();
+          const base = 'book-' + Date.now();
+          if (ct.includes('epub')) name = base + '.epub';
+          else if (ct.includes('pdf')) name = base + '.pdf';
+          else if (ct.includes('wordprocessingml')) name = base + '.docx';
+          else if (ct.includes('markdown')) name = base + '.md';
+          else if (ct.includes('text/plain')) name = base + '.txt';
+          else if (ct.includes('text/html')) name = base + '.html';
+          else if (ct.includes('image/png')) name = base + '.png';
+          else if (ct.includes('image/webp')) name = base + '.webp';
+          else if (ct.includes('image/jpeg')) name = base + '.jpg';
+          else name = base + '.html';
+        }
+        return name;
+      }
+
+      async function fetchBookFromUrl() {
+        const raw = $('book-url-input').value.trim();
+        const check = isSafePublicHttpsUrl(raw);
+        if (!check.ok) { toast(check.reason); return; }
+
+        const btn = $('btn-fetch-url-book');
+        const oldLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'در حال دریافت...';
+
+        try {
+          const res = await fetch(check.url.href, { method: 'GET', referrerPolicy: 'no-referrer' });
+          if (!res.ok) throw new Error(`خطای دریافت فایل (${res.status})`);
+          const cl = parseInt(res.headers.get('content-length') || '0', 10);
+          if (cl > MAX_FILE_BYTES) throw new Error('حجم فایل بیش از حد مجاز (۸۰ مگابایت) است');
+          const blob = await res.blob();
+          if (blob.size > MAX_FILE_BYTES) throw new Error('حجم فایل بیش از حد مجاز (۸۰ مگابایت) است');
+          const filename = inferFilenameFromUrl(check.url, blob.type);
+          const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+          closeUrlModal();
+          await handleFiles([file]);
+        } catch (err) {
+          toast(`خطا: ${err.message || 'سایت اجازه دانلود مستقیم (CORS) نداد'}`);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldLabel;
+        }
+      }
+
       // ==================== EVENTS ====================
       document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setNav(b.dataset.nav)));
       document.querySelectorAll('[data-close-sheets]').forEach(b => b.addEventListener('click', closeSheets));
@@ -2520,6 +2641,12 @@
       $('btn-close-ocr').addEventListener('click', closeOcrModal);
       $('btn-cancel-ocr').addEventListener('click', closeOcrModal);
       $('btn-start-ocr').addEventListener('click', runOcrConversion);
+      $('btn-open-url-modal').addEventListener('click', openUrlModal);
+      $('btn-empty-url-modal').addEventListener('click', openUrlModal);
+      $('btn-close-url-modal').addEventListener('click', closeUrlModal);
+      $('btn-cancel-url-modal').addEventListener('click', closeUrlModal);
+      $('btn-fetch-url-book').addEventListener('click', fetchBookFromUrl);
+      $('book-url-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchBookFromUrl(); });
       $('btn-open-translate').addEventListener('click', openTranslateModal);
       $('btn-restore-orig').addEventListener('click', () => { renderChapter(); toast('متن اصلی بازگردانده شد'); });
       $('btn-close-tr').addEventListener('click', closeTrModal);
